@@ -11,7 +11,7 @@
 | **A run is one region: seven obstacles and a finale** | Fits 10 to 15 minutes for people. Bots that know the way need 3 to 5. |
 | **Every sealed way needs parts from the dark first** | It keeps the core choice, risk or safety, in every section rather than only at bridges. |
 | **An uncaught lantern drifts back** | It makes relay throws a two-person job, and nobody can strand the team by throwing it away. |
-| **Two-player footprint stones are closer and quicker** | Simulation showed the walk plus the hold took 7.7 of the 8 seconds before fading. |
+| **Footprint stones, ropes and bells sit closer together for two players** | One of the two always holds the light. Simulation showed the walk plus the hold took 7.7 of the 8 seconds before fading. |
 | **Wisps fly freely, and revival is at the place they fell** | Scouting is useful, and the choice to go back for someone stays with the team. |
 | **Echoes replace players who do not return** | Otherwise a two-player run would be impossible to finish after one leaves. Runs with fewer than two people at the end are not saved. |
 | **Stateless signed guest passes** | No sign-up and no database write before a run ends. |

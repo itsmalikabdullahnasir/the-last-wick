@@ -58,7 +58,7 @@ packages/shared  Game rules, level generator, bots, protocol, signatures. Used b
 - **Game server:** `pnpm --filter realtime run deploy`, after `wrangler secret put SHARED_SECRET` with the same value. To deploy from GitHub Actions instead, add the repository secrets `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers") and `CLOUDFLARE_ACCOUNT_ID`. Without them that CI step skips itself and says so.
 - **Origins:** the addresses allowed to talk to the game server are in `apps/realtime/wrangler.jsonc`.
 - **Schema changes:** `pnpm --filter web db:generate`, then `db:migrate` against production.
-- Change `PROTOCOL_VERSION` when messages change shape. Old tabs are then asked to reload.
+- Change `PROTOCOL_VERSION` when messages or the level generator change. Old tabs are then asked to reload.
 
 ## Free-tier limits
 

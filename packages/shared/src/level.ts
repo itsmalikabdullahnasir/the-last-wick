@@ -199,7 +199,9 @@ function build(region: Region, seed: number, layoutSeed: number, n: number, kind
       def.near = at(b0 - 2, gr);
       def.far = at(b1 + 2, gr);
       if (kind === 'bridge') {
-        def.stations = [at(b0 - 2, gr - 4), at(b0 - 2, gr + 4)];
+        // With only two keepers one of them holds the light, so the ropes hang closer together.
+        const reach = n === 2 ? 3 : 4;
+        def.stations = [at(b0 - 2, gr - reach), at(b0 - 2, gr + reach)];
         def.planks = tune.planks;
       }
     } else {
@@ -268,7 +270,7 @@ function build(region: Region, seed: number, layoutSeed: number, n: number, kind
   }
 
   const boss = BOSS_OF[region];
-  const bossStations = boss === 'eel' ? [at(ax - 2, ay - 7), at(ax - 2, ay + 7)] : boss === 'moth' ? [at(ax - 5, ay - 4), at(ax - 5, ay + 4)] : [];
+  const bossStations = boss === 'eel' ? [at(ax - 2, ay - (n === 2 ? 5 : 7)), at(ax - 2, ay + (n === 2 ? 5 : 7))] : boss === 'moth' ? [at(ax - 5, ay - 4), at(ax - 5, ay + 4)] : [];
   // Keep stations and the beacon plinth on dry, even ground.
   const beacon = at(ax + 7, ay);
   for (const p of [...bossStations, beacon]) {

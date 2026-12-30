@@ -90,8 +90,6 @@ export function paintGround(lv: Level): { cv: HTMLCanvasElement; x: number; y: n
       }
     });
 
-    chasms(ctx, lv, t, c0, c1, pal.deep, pal.water);
-
     // The brush line where floor meets wall, traced around the shapes rather than along tile sides.
     for (const line of contours(lv)) {
       if (line.maxX * S < ox - 40 || line.minX * S > ox + CHUNK + 40) continue;
@@ -99,6 +97,8 @@ export function paintGround(lv: Level): { cv: HTMLCanvasElement; x: number; y: n
       ink(ctx, line.pts.map(([x, y]) => [x * S, y * S] as P), 3.1, rn, { a: 0.9, taper: false });
       ink(ctx, line.pts.map(([x, y]) => [x * S + 2.4, y * S + 3.2] as P), 1.2, rn, { a: 0.35, taper: false });
     }
+    // Water last, so no brush line crosses it.
+    chasms(ctx, lv, t, c0, c1, pal.deep, pal.water);
     out.push({ cv, x: ox / S, y: 0 });
   }
   return out;
@@ -189,18 +189,20 @@ function contours(lv: Level): Line[] {
 const starts = new Map<string, P>();
 
 function chasms(ctx: Ctx, lv: Level, t: number, c0: number, c1: number, deep: string, water: string): void {
-  for (let r = 0; r < lv.h; r++)
-    for (let c = Math.max(0, c0); c <= Math.min(lv.w - 1, c1); c++) {
-      const k = r * lv.w + c;
-      const v = lv.tiles[k];
-      if (v !== T.CHASM && v !== T.BRIDGE && v !== T.STONES) continue;
-      const rn = seeded(k * 41);
-      const x = (c + 0.5) * t;
-      const y = (r + 0.5) * t;
-      trace(ctx, blob(x + (rn() - 0.5) * 5, y, t * (0.85 + rn() * 0.35), t * 0.95, rn, 0.16, 9));
-      ctx.fillStyle = mix(deep, '#05070f', 0.35 + rn() * 0.15);
-      ctx.fill();
-    }
+  // Two coats: a slightly larger one in ink makes the bank, the second is the water.
+  for (const coat of [2.6, 0])
+    for (let r = 0; r < lv.h; r++)
+      for (let c = Math.max(0, c0); c <= Math.min(lv.w - 1, c1); c++) {
+        const k = r * lv.w + c;
+        const v = lv.tiles[k];
+        if (v !== T.CHASM && v !== T.BRIDGE && v !== T.STONES) continue;
+        const rn = seeded(k * 41);
+        const x = (c + 0.5) * t;
+        const y = (r + 0.5) * t;
+        trace(ctx, blob(x + (rn() - 0.5) * 5, y, t * (0.85 + rn() * 0.35) + coat, t * 0.95 + coat, rn, 0.16, 9));
+        ctx.fillStyle = coat ? '#17151d' : mix(deep, '#05070f', 0.35 + rn() * 0.15);
+        ctx.fill();
+      }
   for (let r = 0; r < lv.h; r++)
     for (let c = Math.max(0, c0); c <= Math.min(lv.w - 1, c1); c++) {
       const k = r * lv.w + c;

@@ -375,7 +375,7 @@ export class Bot {
       }
     }
 
-    const committed = def?.kind === 'plates' && o.progress > 0.2;
+    const committed = (def?.kind === 'plates' || def?.kind === 'bridge') && o.progress > 0.2;
     if (me.fade > (committed ? 0.88 : 0.55) && !me.lit && !me.grab) {
       plan.goal = l;
       plan.stop = r * 0.4;

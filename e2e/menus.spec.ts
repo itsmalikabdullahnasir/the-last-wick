@@ -91,8 +91,7 @@ test('a phone player walks with a thumb and takes the lantern', async ({ browser
   const x0 = (await view(p)).players[0].x;
   await touch('touchStart', 90, 700);
   await touch('touchMove', 145, 700);
-  await p.waitForTimeout(700);
-  expect((await view(p)).players[0].x).toBeGreaterThan(x0 + 60);
+  await expect.poll(async () => (await view(p)).players[0].x).toBeGreaterThan(x0 + 60);
   await touch('touchMove', 38, 700);
   await expect.poll(async () => { const v = await view(p); return Math.abs(v.players[0].x - v.lx); }).toBeLessThan(40);
   await touch('touchEnd');

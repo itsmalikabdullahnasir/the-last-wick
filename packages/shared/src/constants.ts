@@ -1,5 +1,5 @@
 /** Tunable game rules. Everything here is shared by the server, the client's prediction and the tests. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export const TILE = 48;
 export const ROWS = 26;
