@@ -1,7 +1,6 @@
 import type Phaser from 'phaser';
 import { SKINS, type Level, type Region, type Role } from '@lantern/shared';
 import { INK, blob, canvas, ink, mix, poly, rgba, seeded, shape, trace, type Ctx } from '@/art/brush';
-import { paintGround } from '@/art/ground';
 import { EMOTE_ICON, PING_ICON } from '@/art/icons';
 import { drawBoss, drawHands, drawKeeper, drawLantern, drawMark, drawPuddle, drawShadow, drawTallow, drawTallowFace, type View } from '@/art/keepers';
 import { PALETTES } from '@/art/palettes';
@@ -186,7 +185,6 @@ export function bake(scene: Phaser.Scene, lv: Level, roles: Role[]): Sheet {
       sheet.set(i.key, { page: p.key, key: i.key, ax: i.ax, ay: i.ay, scale: 1 / i.scale });
     }
   }
-  paintGround(lv).forEach((g, n) => scene.textures.addCanvas(`ground${n}`, g.cv));
   scene.textures.addCanvas('noise', makeNoise());
   return sheet;
 }

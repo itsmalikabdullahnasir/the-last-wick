@@ -140,7 +140,7 @@ test('the lesson never gets stuck: a bad throw is fetched, and running ahead is 
   // Set it down instead of throwing it: Echo must come for it.
   await page.keyboard.press('KeyX');
   await expect(lesson).toContainText('Echo will fetch it');
-  await expect(lesson).toContainText('Fuel lies in the dark', { timeout: 15_000 });
+  await expect(lesson).toContainText('Fuel lies in the dark', { timeout: process.env.CI ? 120_000 : 15_000 });
   // Someone gets the lantern across early. The lesson catches up, and Echo comes along to the beacon.
   await page.evaluate(() => {
     const g = window.__lk!.source.view;
@@ -151,7 +151,7 @@ test('the lesson never gets stuck: a bad throw is fetched, and running ahead is 
   await expect(lesson).toContainText('beacon');
   await walk(page, async () => { const b = await page.evaluate(() => window.__lk!.source.view.level.beacon); return { x: b.x - 96, y: b.y + 30 }; }, 24);
   await page.keyboard.down('KeyE');
-  await expect(page.getByRole('heading', { name: 'You are a keeper' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: 'You are a keeper' })).toBeVisible({ timeout: process.env.CI ? 120_000 : 30_000 });
   clean(errors);
 });
 

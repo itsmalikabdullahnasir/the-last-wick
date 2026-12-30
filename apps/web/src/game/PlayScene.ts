@@ -4,6 +4,7 @@ import {
   playerMode, playerSpeed, stepBody, tideAt, throwTarget, watches, type Body, type Cmd, type GameEvent, type GameView, type PingKind, type PlayerState, type Pt, type ShadowState,
 } from '@lantern/shared';
 import { seeded } from '@/art/brush';
+import { GROUND_SCALE, SHEET_WORLD, paintSheet, sheetCount } from '@/art/ground';
 import { PALETTES, ROLE } from '@/art/palettes';
 import { MAX_LIGHTS } from '@/ink/glsl';
 import { getSettings, prefersReducedMotion } from '@/lib/settings';
@@ -144,7 +145,10 @@ export class PlayScene extends Phaser.Scene {
     this.calm = prefersReducedMotion();
     const began = performance.now();
     this.sheet = bake(this, lv, g.players.map((p) => p.role));
-    for (let n = 0; this.textures.exists(`ground${n}`); n++) this.add.image(n * 2048, 0, `ground${n}`).setOrigin(0).setScale(2).setDepth(-1000);
+    // Only the ground in view is painted now. The rest follows during the opening card, nearest first.
+    const at = this.me().x;
+    this.unpainted = Array.from({ length: sheetCount(lv) }, (_, i) => i).sort((p, q) => Math.abs((p + 0.5) * SHEET_WORLD - at) - Math.abs((q + 0.5) * SHEET_WORLD - at));
+    while (this.unpainted.length && Math.abs((this.unpainted[0] + 0.5) * SHEET_WORLD - at) < SHEET_WORLD / 2 + 760) this.paintNext();
     this.dress();
     this.build();
 
@@ -195,6 +199,14 @@ export class PlayScene extends Phaser.Scene {
     this.onState();
     this.bakeMs = performance.now() - began;
     this.b.ready();
+  }
+
+  private unpainted: number[] = [];
+  private paintNext(): void {
+    const n = this.unpainted.shift();
+    if (n === undefined) return;
+    this.textures.addCanvas(`ground${n}`, paintSheet(this.view.level, n));
+    this.add.image(n * SHEET_WORLD, 0, `ground${n}`).setOrigin(0).setScale(1 / GROUND_SCALE).setDepth(-1000);
   }
 
   private dress(): void {
@@ -420,6 +432,7 @@ export class PlayScene extends Phaser.Scene {
       this.acc -= DT;
       this.tick();
     }
+    if (this.unpainted.length && this.game.loop.frame % 14 === 0) this.paintNext();
     const g = this.view;
     const t = time / 1000;
     for (const e of this.b.source.events.splice(0)) this.happen(e);

@@ -9,6 +9,7 @@ A co-op browser game for 2 to 4 players. The world is living grey ink; the team 
 | | |
 | --- | --- |
 | ![Ink Forest](docs/forest.jpg) | ![Hauling a bridge together in the Drowned Library](docs/library.jpg) |
+| ![Tallow stands still while somebody faces him](docs/tallow.jpg) | ![A throw aimed at a friend](docs/throw.jpg) |
 | ![The Unlit Moth on the Glass Mountain](docs/mountain.jpg) | ![The lobby when everyone is ready](docs/lobby.jpg) |
 
 - One lantern. Whoever holds it is slow and cannot gather, but can focus a beam. Pass it, throw it, set it down.
