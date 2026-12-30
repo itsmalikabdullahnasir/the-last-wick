@@ -1,6 +1,6 @@
 // Dev helper: screenshots of the menus and the tutorial. node tour.mjs outPrefix [base]
 import { chromium } from '@playwright/test';
-const [, , out, base = 'http://127.0.0.1:3000'] = process.argv;
+const [, , out, base = 'http://127.0.0.1:3100'] = process.argv;
 const b = await chromium.launch({ channel: 'chromium', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const shot = async (name, path, w, h, act) => {
   const phone = w < 700 || h < 500;

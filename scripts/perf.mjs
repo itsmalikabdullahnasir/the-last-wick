@@ -1,7 +1,7 @@
 // Measures frame times in a four-keeper practice run. node scripts/perf.mjs [base]
 // "throttled phone" is a phone-sized page with the CPU slowed 4x. It shares this computer's graphics chip, so it is only a hint about real phones.
 import { chromium } from '@playwright/test';
-const base = process.argv[2] ?? 'http://127.0.0.1:3000';
+const base = process.argv[2] ?? 'http://127.0.0.1:3100';
 const gpu = process.env.GPU ?? 'high';
 const b = await chromium.launch({ channel: 'chromium', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', gpu === 'low' ? '--force_low_power_gpu' : '--force_high_performance_gpu', '--disable-frame-rate-limit', '--disable-gpu-vsync'] });
 async function run(name, w, h, dpr, slow, region) {

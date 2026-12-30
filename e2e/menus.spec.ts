@@ -4,7 +4,7 @@ import { clean, view, watch } from './kit';
 test('the landing page works at once, by keyboard too', async ({ page }) => {
   const errors = watch(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Lantern Keepers' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'The Last Wick' })).toBeVisible();
   await page.getByLabel('Have a code?').fill('ab');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('status')).toContainText('five letters');

@@ -91,7 +91,7 @@ function Lobby({ client, onLeave }: { client: RoomClient; onLeave: () => void })
     const url = window.location.href.split('?')[0];
     const touch = window.matchMedia('(pointer: coarse)').matches;
     try {
-      if (touch && navigator.share) await navigator.share({ title: 'Lantern Keepers', text: `Join my fire. Room ${lobby.code}`, url });
+      if (touch && navigator.share) await navigator.share({ title: 'The Last Wick', text: `Join my fire. Room ${lobby.code}`, url });
       else {
         await navigator.clipboard.writeText(url);
         setCopied('Link copied');

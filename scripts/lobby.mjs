@@ -1,6 +1,6 @@
 // Dev helper: a lobby with n browsers, screenshots before and after ready, then the first seconds of the run.
 import { chromium } from '@playwright/test';
-const [, , out, n = '4', base = 'http://127.0.0.1:3000', play = '8'] = process.argv;
+const [, , out, n = '4', base = 'http://127.0.0.1:3100', play = '8'] = process.argv;
 const b = await chromium.launch({ channel: 'chromium', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const ps = [];
 for (let i = 0; i < +n; i++) {

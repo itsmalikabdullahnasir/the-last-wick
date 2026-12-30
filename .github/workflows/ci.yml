@@ -40,7 +40,7 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: printf 'SHARED_SECRET=ci-only-secret\nWEB_URL=http://127.0.0.1:3000\nALLOWED_ORIGINS=http://127.0.0.1:3000\n' > apps/realtime/.dev.vars
+      - run: printf 'SHARED_SECRET=ci-only-secret\nWEB_URL=http://127.0.0.1:3100\nALLOWED_ORIGINS=http://127.0.0.1:3100\n' > apps/realtime/.dev.vars
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm build
       # Software rendering is slow, so CI plays the menus, a joined room and a lost run. Full wins run locally and against production.

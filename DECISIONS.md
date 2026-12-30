@@ -18,5 +18,5 @@
 | **Room codes use the plain typeface** | Blackletter X and J are hard to tell apart, and codes are read aloud. |
 | **Codes avoid I, L and O** | They are easily misread. |
 | **Neon `dev` branch for local work** | Test runs never reach the public ledger. |
-| **Site address `play-lantern-keepers`** | `lantern-keepers.vercel.app` already belongs to someone else. |
+| **Called The Last Wick** | The working title, Lantern Keepers, is already used by another game at `lantern-keepers.vercel.app`. The players are still keepers. |
 | **TypeScript 6** | The newest version that `typescript-eslint` supports. |

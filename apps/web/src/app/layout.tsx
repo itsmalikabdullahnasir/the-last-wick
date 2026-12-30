@@ -7,10 +7,10 @@ const display = Grenze_Gotisch({ subsets: ['latin'], variable: '--font-display',
 const body = Atkinson_Hyperlegible_Next({ subsets: ['latin'], variable: '--font-body', weight: 'variable' });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://play-lantern-keepers.vercel.app'),
-  title: { default: 'Lantern Keepers', template: '%s · Lantern Keepers' },
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://the-last-wick.vercel.app'),
+  title: { default: 'The Last Wick', template: '%s · The Last Wick' },
   description: 'A co-op game for 2 to 4 keepers. Carry one shared light through a world of living ink, and paint it back to colour together.',
-  openGraph: { title: 'Lantern Keepers', description: 'One light. Up to four keepers. A world that forgot its colours.', type: 'website' },
+  openGraph: { title: 'The Last Wick', description: 'One light. Up to four keepers. A world that forgot its colours.', type: 'website' },
   twitter: { card: 'summary_large_image' },
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#14141b' };

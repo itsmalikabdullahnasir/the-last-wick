@@ -5,7 +5,7 @@
 import { Bot, PROTOCOL_VERSION, applySnapshot, createGame, packCmd, type Cmd, type GameView, type Region, type ServerMsg } from '../packages/shared/src/index';
 
 const arg = (k: string, d = '') => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : (process.argv[i + 1]?.startsWith('--') || !process.argv[i + 1] ? 'true' : process.argv[i + 1]); };
-const WEB = arg('web', 'http://127.0.0.1:3000');
+const WEB = arg('web', 'http://127.0.0.1:3100');
 const RT = arg('rt', 'http://127.0.0.1:8787');
 const N = Number(arg('n', '2'));
 const region = arg('region', 'forest') as Region;

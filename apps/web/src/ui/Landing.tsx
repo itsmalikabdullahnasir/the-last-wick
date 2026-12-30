@@ -53,7 +53,7 @@ export function Landing() {
       <InkBackdrop paint={landingVista} sceneKey="landing" options={{ lift: 0.16 }} reach={210} />
       <main className="screen landing">
         <div className="landing-main">
-          <InkTitle>Lantern Keepers</InkTitle>
+          <InkTitle>The Last Wick</InkTitle>
           <p className="tag">One light, two to four friends, and a world that forgot its colours. Carry the lantern together or lose it together.</p>
           <div className="start">
             <InkButton size="l" tone="ember" onClick={create} disabled={!!busy}>{busy === 'create' ? 'Making a room' : 'Create room'}</InkButton>

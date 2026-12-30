@@ -1,8 +1,8 @@
-# Lantern Keepers
+# The Last Wick
 
 A co-op browser game for 2 to 4 players. The world is living grey ink; the team carries one shared lantern, and where it shines, colour blooms like wet watercolour. Relight the Great Beacon at the end of each region, together.
 
-**Play:** https://play-lantern-keepers.vercel.app
+**Play:** https://the-last-wick.vercel.app
 
 ![The landing page: colour blooming over an ink landscape](docs/landing.jpg)
 
@@ -27,10 +27,10 @@ pnpm install
 cp .env.example apps/web/.env.local                             # fill in DATABASE_URL and SHARED_SECRET
 cp apps/realtime/.dev.vars.example apps/realtime/.dev.vars      # same SHARED_SECRET
 pnpm --filter web db:migrate
-pnpm dev                                                        # web on :3000, game server on :8787
+pnpm dev                                                        # web on :3100, game server on :8787
 ```
 
-Open http://127.0.0.1:3000 in two windows. Add `?lag=150` to a room address to feel 150 ms of extra delay.
+Open http://127.0.0.1:3100 in two windows. Add `?lag=150` to a room address to feel 150 ms of extra delay.
 
 | Command | What it does |
 | --- | --- |
