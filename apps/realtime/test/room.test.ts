@@ -85,6 +85,12 @@ describe('lobby', () => {
     a.send({ t: 'region', region: 'mountain' });
     await b.wait('lobby', (m) => m.lobby.region === 'mountain');
   });
+  it('tells two keepers with one name apart', async () => {
+    const code = await create();
+    await join(code, 'a', { name: 'Dew' });
+    const b = await join(code, 'b', { name: 'Dew' });
+    expect((await b.wait('welcome')).lobby.seats.map((s) => s.name)).toEqual(['Dew', 'Dew 2']);
+  });
   it('ignores lantern glass that was not earned', async () => {
     const code = await create();
     const a = await join(code, 'a', { skin: 'dawn' });
@@ -142,6 +148,17 @@ describe('a run', () => {
     expect(two.tick).toBe(one.tick);
     const back = await join(code, 'a', { rk: a.rk });
     expect((await back.wait('s', (m) => m.d.k > one.tick)).d.k).toBeGreaterThan(one.tick);
+  });
+  it('still listens after a restart that lost its memory', async () => {
+    const { code, a } = await started();
+    const stub = (env as unknown as Env).ROOMS.get((env as unknown as Env).ROOMS.idFromName(code));
+    await runInDurableObject(stub, (o) => (o as unknown as { feeds: Map<number, unknown> }).feeds.clear());
+    const x0 = (await a.wait('s')).d.p[0][1];
+    for (let i = 1; i <= 16; i++) {
+      a.send({ t: 'in', c: [[i, 100, 0, 0, 0]] });
+      await new Promise((r) => setTimeout(r, 45));
+    }
+    expect((await a.wait('s', (m) => m.d.p[0][15] >= 14)).d.p[0][1]).toBeGreaterThan(x0 + 30);
   });
   it('closes the door on floods', async () => {
     const { a } = await started();

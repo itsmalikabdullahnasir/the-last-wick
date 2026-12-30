@@ -1,8 +1,8 @@
 import type { Region, Role } from '@lantern/shared';
-import { INK, blob, canvas, dots, ink, mix, poly, rgba, seeded, shape, trace, wash, type Ctx, type P, type Rnd } from './brush';
+import { INK, blob, canvas, dots, ink, mix, poly, rgba, seeded, shape, trace, type Ctx, type P, type Rnd } from './brush';
 import { drawKeeper, drawLantern } from './keepers';
 import { PALETTES } from './palettes';
-import { FLOOR_PROPS, WALL_PROPS, drawBeacon, tree } from './props';
+import { FLOOR_PROPS, WALL_PROPS, drawBeacon, drawBlaze, tree } from './props';
 
 /** Full-screen paintings for the menus. Sizes are CSS pixels; `dpr` sets sharpness. */
 export interface Vista { cv: HTMLCanvasElement; marks: Record<string, P> }
@@ -208,7 +208,7 @@ export function campVista(w: number, h: number, dpr: number, region: Region, fol
 }
 
 /** The end of a run: the beacon either blazing over a painted land or standing cold. */
-export function beaconVista(w: number, h: number, dpr: number, region: Region, folk: { role: Role }[]): Vista {
+export function beaconVista(w: number, h: number, dpr: number, region: Region, folk: { role: Role }[], burning = false): Vista {
   const [cv, ctx] = base(w, h, dpr);
   const r = seeded(region.length * 37);
   const pal = PALETTES[region];
@@ -226,12 +226,25 @@ export function beaconVista(w: number, h: number, dpr: number, region: Region, f
     at(ctx, x, by + (20 + r() * 40) * u, (0.9 + r() * 0.4) * u, () => set[Math.floor(r() * set.length)].draw(ctx, r));
   }
   hill(ctx, w, h, by + 40 * u, 18 * u, pal.ground[0], r, 3);
+  if (burning) {
+    // Long wet rays across the sky.
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * 6.283 + 0.1;
+      const L = Math.max(w, h);
+      ctx.fillStyle = rgba(i % 2 ? '#fff3c0' : '#ffcf7a', 0.2);
+      ctx.beginPath();
+      ctx.moveTo(bx, by - 190 * u);
+      ctx.lineTo(bx + Math.cos(a - 0.07) * L, by - 190 * u + Math.sin(a - 0.07) * L);
+      ctx.lineTo(bx + Math.cos(a + 0.07) * L, by - 190 * u + Math.sin(a + 0.07) * L);
+      ctx.fill();
+    }
+    at(ctx, bx, by - 152 * u, 1.55 * u, () => drawBlaze(ctx, r));
+  }
   at(ctx, bx, by + 60 * u, 1.9 * u, () => drawBeacon(ctx, r));
   folk.forEach((f, i) => {
     const x = bx + (i - (folk.length - 1) / 2) * 92 * u + (i % 2 ? 10 : -10) * u;
     at(ctx, x, by + (128 + (i % 2) * 14) * u, 1.45 * u, () => drawKeeper(ctx, f.role, 'front', 0));
   });
   for (let i = 0; i < 8; i++) at(ctx, w * (i / 7), h + 6, (1.3 + r() * 0.6) * u, () => FLOOR_PROPS[region][i % FLOOR_PROPS[region].length].draw(ctx, r));
-  wash(ctx, blob(bx, by - 170 * u, 6, 6, r), '#fff6d8', r, { a: 0.2, blooms: 0 });
   return { cv, marks: { beacon: [bx, by - 175 * u] } };
 }

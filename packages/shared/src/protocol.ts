@@ -105,7 +105,7 @@ export function unpackCmd(a: number[]): Cmd {
 /* ---------- server to client ---------- */
 
 export interface LobbySeat { id: number; name: string; role: Role; ready: boolean; connected: boolean; skin: string; host: boolean }
-export interface LobbyInfo { code: string; region: Region; seats: LobbySeat[]; countdown: number | null }
+export interface LobbyInfo { code: string; phase: 'lobby' | 'play' | 'over'; region: Region; seats: LobbySeat[]; countdown: number | null }
 export type ErrorCode = 'full' | 'running' | 'missing' | 'version' | 'token' | 'rate' | 'bad';
 export type SaveState = 'saved' | 'failed' | 'off';
 export type ServerMsg =

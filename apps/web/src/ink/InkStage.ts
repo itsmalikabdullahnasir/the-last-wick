@@ -23,6 +23,10 @@ export class InkStage {
   private uni = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
 
   constructor(private canvas: HTMLCanvasElement, private opts: StageOptions = {}) {
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.ok = false;
+    });
     this.gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' });
     const gl = this.gl;
     if (!gl) return;

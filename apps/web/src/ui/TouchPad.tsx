@@ -83,7 +83,11 @@ export function TouchPad({ controls, role, holding, hint, onWheel }: { controls:
         sy = e.clientY;
         e.currentTarget.dataset.sx = String(sx);
         e.currentTarget.dataset.sy = String(sy);
-        if (!onRelease) controls.touch.btn |= bit;
+        if (!onRelease) {
+          // Remembered until the next read, so even the quickest tap counts.
+          controls.touch.btn |= bit;
+          controls.tap(bit);
+        }
         e.currentTarget.dataset.on = 'true';
       },
       onPointerMove: (e: React.PointerEvent<HTMLButtonElement>) => {

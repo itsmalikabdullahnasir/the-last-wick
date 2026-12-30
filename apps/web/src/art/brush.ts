@@ -18,7 +18,8 @@ export function canvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(w));
   c.height = Math.max(1, Math.round(h));
-  return [c, c.getContext('2d')!];
+  // Painted on the CPU: the art survives a graphics reset and does not compete with the game for video memory.
+  return [c, c.getContext('2d', { willReadFrequently: true })!];
 }
 export function hexRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);

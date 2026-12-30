@@ -167,7 +167,7 @@ function Lobby({ client, onLeave }: { client: RoomClient; onLeave: () => void })
                 </select>
               </label>
             )}
-            <InkButton size="l" tone={me?.ready ? 'teal' : 'ember'} label="ready" data-wet={me?.ready} aria-pressed={me?.ready} onClick={() => client.ready(!me?.ready)}>{me?.ready ? 'Ready. Wait for me' : 'I am ready'}</InkButton>
+            <InkButton size="l" tone={me?.ready ? 'teal' : 'ember'} label="ready" data-wet={me?.ready} aria-pressed={me?.ready} onClick={() => client.ready(!me?.ready)}>{me?.ready ? 'Ready' : 'I am ready'}</InkButton>
           </div>
           <p className="say" role="status">{s.status === 'lost' ? 'The line went quiet. Finding your way back' : lobby.countdown !== null ? `The fire catches. ${lobby.countdown}` : waiting}</p>
         </section>

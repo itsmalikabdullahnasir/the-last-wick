@@ -1,5 +1,5 @@
 import type { Region } from '@lantern/shared';
-import { INK, blob, dots, ink, mix, poly, rgba, seeded, shape, trace, wash, type Ctx, type P, type Rnd } from './brush';
+import { INK, blob, dots, ink, mix, poly, rgba, shape, trace, wash, type Ctx, type P, type Rnd } from './brush';
 import { PALETTES } from './palettes';
 
 type Draw = (ctx: Ctx, r: Rnd) => void;
@@ -282,6 +282,17 @@ export function drawBeacon(ctx: Ctx, r: Rnd): void {
   shape(ctx, [[-40, -102], [-46, -124], [-28, -114], [0, -110], [28, -114], [46, -126], [40, -102], [0, -95]], '#b0793a', r, { line: 4, shade: '#54301f' });
   for (const s of [-1, 1]) ink(ctx, [[s * 38, -106], [s * 44, -136], [s * 26, -160]], 5.5, r);
 }
+/** The beacon's fire: a tall, many-coloured blaze. Base at (0,0). */
+export function drawBlaze(ctx: Ctx, r: Rnd, phase = 0): void {
+  const w = Math.sin(phase * 6.283);
+  const flame = (k: number, h: number, c: string, light: string, shade: string, line: number, x = 0) =>
+    shape(ctx, [[x - 34 * k, 0], [x - 42 * k, -h * 0.28], [x - 24 * k, -h * 0.52], [x - 20 * k + w * 5, -h * 0.8], [x + w * 9, -h], [x + 10 * k + w * 4, -h * 0.74], [x + 26 * k, -h * 0.6], [x + 40 * k, -h * 0.3], [x + 32 * k, 0], [x, 6]], c, r, { line, light, shade, blooms: 3 });
+  flame(0.62, 82, '#e8556a', '#ff9db0', '#8d2a4a', 3, -24 - w * 3);
+  flame(0.58, 90, '#f08a2c', '#ffd77a', '#a63a1a', 3, 25 + w * 2);
+  flame(1, 150, '#e2502b', '#ffb84d', '#8a2016', 4);
+  flame(0.66, 104, '#f7a92c', '#fff0a8', '#d8602a', 0);
+  flame(0.36, 62, '#fff3c0', '#ffffff', '#f7c65b', 0);
+}
 export function drawBramble(ctx: Ctx, r: Rnd): void {
   const dark = '#2a1524';
   for (let i = 0; i < 4; i++) {
@@ -300,18 +311,4 @@ export function drawBramble(ctx: Ctx, r: Rnd): void {
     }
     if (r() < 0.6) shape(ctx, blob(x0 + (x1 - x0) * 0.5, y0 - h + 3, 5.5, 5.5, r, 0.1, 9), '#d9432f', r, { line: 1.6, blooms: 0 });
   }
-}
-
-/** Renders any prop into its own canvas, with the base point at (ax, ay). */
-export function paintProp(d: PropDef, seed: number, scale: number): { cv: HTMLCanvasElement; ax: number; ay: number } {
-  const cv = document.createElement('canvas');
-  cv.width = Math.ceil((d.w + 24) * scale);
-  cv.height = Math.ceil((d.h + 34) * scale);
-  const ctx = cv.getContext('2d')!;
-  const ax = cv.width / 2;
-  const ay = cv.height - 20 * scale;
-  ctx.translate(ax, ay);
-  ctx.scale(scale, scale);
-  d.draw(ctx, seeded(seed));
-  return { cv, ax: ax / cv.width, ay: ay / cv.height };
 }

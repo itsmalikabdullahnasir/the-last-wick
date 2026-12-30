@@ -39,7 +39,7 @@ export function Results({ over, you, onAgain, onLeave, practice = false }: { ove
   const why = over.why === 'dark' ? 'The lantern went out. Feed it before it drops low, and set it down only when you must.' : 'Every keeper faded. Stay within a few steps of the light, or tie a thread between you.';
   return (
     <>
-      <InkBackdrop sceneKey={region + players.length} paint={(w, h, d) => beaconVista(w, h, d, region, folk)} bloom={r.won ? 1 : 0} lights={(m, t) => (r.won && m.beacon ? [{ x: m.beacon[0], y: m.beacon[1], r: 300 + Math.sin(t * 3) * 10, s: 1 }] : [])} options={{ lift: 0.12 }} />
+      <InkBackdrop sceneKey={region + players.length} paint={(w, h, d) => beaconVista(w, h, d, region, folk, r.won)} bloom={r.won ? 1 : 0} lights={(m, t) => (r.won && m.beacon ? [{ x: m.beacon[0], y: m.beacon[1], r: 300 + Math.sin(t * 3) * 10, s: 1 }] : [])} options={{ lift: 0.12 }} />
       <main className="screen results" data-won={r.won}>
         <div>
           <InkTitle>{r.won ? 'The beacon burns' : 'The light went out'}</InkTitle>

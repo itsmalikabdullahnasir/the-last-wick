@@ -42,6 +42,7 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
   const [ready, setReady] = useState(false);
   const [holding, setHolding] = useState(false);
   const running = useRef<Running | null>(null);
+  const [epoch, setEpoch] = useState(0);
   const cb = useRef({ onEnd, onEvent, onReady });
   useEffect(() => {
     cb.current = { onEnd, onEvent, onReady };
@@ -69,6 +70,10 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
       const run = startGame(el, {
         source, controls: ctl, sound, hint: setHint, goal: setGoal, caption: (text) => setCaption({ text, id: ++n }), ended: () => cb.current.onEnd(),
         ready: () => setReady(true), event: (e) => cb.current.onEvent?.(e),
+      }, () => {
+        if (dead) return;
+        setReady(false);
+        window.setTimeout(() => !dead && setEpoch((n) => n + 1), 400);
       });
       running.current = run;
       Object.assign(window, { __lk: { source, play: run.play } });
@@ -86,7 +91,7 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
       ctl.destroy();
       sound.stop();
     };
-  }, [source, region]);
+  }, [source, region, epoch]);
 
   const openPause = useCallback((on: boolean) => {
     setPause(on);
@@ -140,7 +145,7 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
     <div className="game" data-ready={ready} data-device={device}>
       <div ref={host} className="game-host" />
       {!ready && <p className="loading" role="status">Grinding the ink</p>}
-      {intro && ready && <RegionCard region={region} />}
+      {intro && ready && epoch === 0 && <RegionCard region={region} />}
       {goal && ready && (
         <div className="goal" key={goal.id} role="status">
           <h2>{goal.title}</h2>

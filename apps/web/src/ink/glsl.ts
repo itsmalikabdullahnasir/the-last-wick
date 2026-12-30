@@ -142,8 +142,9 @@ void main() {
   float rim = smoothstep(0.12, 0.27, e) * (1.0 - smoothstep(0.30, 0.62, e));
   vec3 col = src;
   float g = lum(col);
-  col = mix(vec3(g), col, 1.12);
-  col *= 0.95 + (paper - 0.5) * 0.17;
+  // At the end of a won run the whole page drinks its colour back, richer than before.
+  col = mix(vec3(g), col, 1.12 + uBloom * 0.22);
+  col *= 0.95 + uBloom * 0.1 + (paper - 0.5) * 0.17;
   col = mix(col, col * col * 1.05, rim * 0.85);
   float ld = distance(world, uLamp.xy) / max(uLamp.z, 1.0);
   float warm = uLamp.w * (1.0 - smoothstep(0.0, 1.15, ld));
@@ -174,7 +175,7 @@ void main() { outTexCoord = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0)
 export function makeNoise(size = 256): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = cv.height = size;
-  const ctx = cv.getContext('2d')!;
+  const ctx = cv.getContext('2d', { willReadFrequently: true })!;
   const img = ctx.createImageData(size, size);
   const hash = (x: number, y: number, s: number) => {
     let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 1274126177);

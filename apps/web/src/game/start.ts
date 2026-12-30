@@ -15,7 +15,7 @@ function resolution(): number {
   return Math.min(dpr, small ? 1.35 : 1.25);
 }
 
-export function startGame(parent: HTMLElement, bridge: Bridge): Running {
+export function startGame(parent: HTMLElement, bridge: Bridge, onLost: () => void): Running {
   let res = resolution();
   const size = () => [Math.round(window.innerWidth * res), Math.round(window.innerHeight * res)] as const;
   const [w, h] = size();
@@ -33,7 +33,11 @@ export function startGame(parent: HTMLElement, bridge: Bridge): Running {
     game.canvas.style.width = '100%';
     game.canvas.style.height = '100%';
   };
-  game.events.once('ready', fit);
+  game.events.once('ready', () => {
+    fit();
+    // Phones may take the graphics away from a page in the background. The whole scene is then painted again.
+    game.canvas.addEventListener('webglcontextlost', () => onLost(), { once: true });
+  });
   let timer = 0;
   const onResize = () => {
     window.clearTimeout(timer);

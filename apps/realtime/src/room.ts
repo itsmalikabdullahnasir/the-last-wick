@@ -18,7 +18,7 @@ interface Seat {
   /** When the seat lost its connection, or 0 while connected. */
   leftAt: number;
 }
-interface Saved { code: string; region: Region; phase: 'lobby' | 'play' | 'over'; seats: Seat[] }
+interface Saved { code: string; region: Region; phase: 'lobby' | 'play' | 'over'; seats: Seat[]; over?: ServerMsg }
 interface Link { seat: number }
 interface Feed { queue: Cmd[]; last: Cmd | null; starve: number }
 
@@ -40,7 +40,6 @@ export class Room extends DurableObject<Env> {
   private feeds = new Map<number, Feed>();
   private bots = new Map<number, Bot>();
   private limits = new WeakMap<WebSocket, RateLimit>();
-  private over: ServerMsg | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -146,7 +145,7 @@ export class Room extends DurableObject<Env> {
       const id = [0, 1, 2, 3].find((i) => room.seats.every((s) => s.id !== i))!;
       const taken = room.seats.map((s) => s.role);
       seat = {
-        id, guest: claims.id, rk: hex(16), name: msg.name || `Keeper ${id + 1}`, role: ROLES.find((r) => !taken.includes(r))!,
+        id, guest: claims.id, rk: hex(16), name: this.freeName(msg.name || `Keeper ${id + 1}`, id), role: ROLES.find((r) => !taken.includes(r))!,
         skin: claims.skins.includes(msg.skin) ? msg.skin : 'plain', skins: claims.skins, ready: false, leftAt: 0,
       };
       room.seats.push(seat);
@@ -158,7 +157,7 @@ export class Room extends DurableObject<Env> {
       this.send(ws, this.startMsg(this.game));
       this.needFull = true;
       if (!this.loop) this.run();
-    } else if (room.phase === 'over' && this.over) this.send(ws, this.over);
+    } else if (room.phase === 'over' && room.over) this.send(ws, room.over);
     await this.persist();
     this.lobbyChanged();
   }
@@ -172,7 +171,7 @@ export class Room extends DurableObject<Env> {
         break;
       case 'name':
         if (room.phase !== 'lobby') return;
-        seat.name = msg.name;
+        seat.name = this.freeName(msg.name, seat.id);
         break;
       case 'skin':
         if (room.phase !== 'lobby' || !seat.skins.includes(msg.skin)) return;
@@ -189,7 +188,7 @@ export class Room extends DurableObject<Env> {
       case 'again':
         if (room.phase !== 'over') return;
         room.phase = 'lobby';
-        this.over = null;
+        delete room.over;
         this.game = null;
         for (const s of room.seats) s.ready = false;
         room.seats = room.seats.filter((s) => !s.leftAt);
@@ -203,8 +202,10 @@ export class Room extends DurableObject<Env> {
         for (const ws of this.sockets()) if ((ws.deserializeAttachment() as Link).seat === seat.id) ws.close(1000, 'bye');
         break;
       case 'in': {
-        const feed = this.feeds.get(seat.id);
-        if (!feed || room.phase !== 'play') return;
+        if (room.phase !== 'play') return;
+        // After a server restart the sockets survive but the input queues do not.
+        let feed = this.feeds.get(seat.id);
+        if (!feed) this.feeds.set(seat.id, (feed = { queue: [], last: null, starve: 0 }));
         const newest = feed.queue.at(-1)?.seq ?? feed.last?.seq ?? -1;
         for (const c of msg.c) if (c.seq > newest) feed.queue.push(c);
         while (feed.queue.length > 6) {
@@ -277,10 +278,17 @@ export class Room extends DurableObject<Env> {
   private host(): number {
     return this.room?.seats.find((s) => !s.leftAt)?.id ?? -1;
   }
+  /** Two friends called Dew become Dew and Dew 2. */
+  private freeName(name: string, id: number): string {
+    const used = this.room!.seats.filter((s) => s.id !== id).map((s) => s.name);
+    let out = name;
+    for (let n = 2; used.includes(out); n++) out = `${name.slice(0, 12)} ${n}`;
+    return out;
+  }
   private lobby(): LobbyInfo {
     const host = this.host();
     return {
-      code: this.room!.code, region: this.room!.region, countdown: this.countdown,
+      code: this.room!.code, phase: this.room!.phase, region: this.room!.region, countdown: this.countdown,
       seats: this.room!.seats.map((s) => ({ id: s.id, name: s.name, role: s.role, ready: s.ready, connected: !s.leftAt, skin: s.skin, host: s.id === host })),
     };
   }
@@ -422,10 +430,11 @@ export class Room extends DurableObject<Env> {
       }),
     };
     const save = await this.save(report);
-    this.over = { t: 'over', result, why: g.loss, runId, save, players: g.players.map((p) => ({ id: p.id, name: p.name, role: p.role, skin: p.skin, stats: p.stats })) };
-    this.broadcast(this.over);
-    await this.ctx.storage.delete('game');
+    room.over = { t: 'over', result, why: g.loss, runId, save, players: g.players.map((p) => ({ id: p.id, name: p.name, role: p.role, skin: p.skin, stats: p.stats })) };
     await this.persist();
+    await this.ctx.storage.delete('game');
+    this.broadcast(room.over);
+    this.broadcast({ t: 'lobby', lobby: this.lobby() });
   }
 
   /** Only this server can sign a result, so the web app never trusts a browser's score. */

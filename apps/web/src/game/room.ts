@@ -148,7 +148,8 @@ export class RoomClient implements Source {
         this.set({ status: m.playing ? 'connecting' : 'lobby', lobby: m.lobby, you: m.you, error: null, over: null });
         break;
       case 'lobby':
-        this.set({ lobby: m.lobby, ...(this.state.status === 'over' && m.lobby.seats.every((s) => !s.ready) && this.wantLobby ? { status: 'lobby', over: null } : {}) });
+        // Friends may already be back at the fire; this keeper stays on the results until they choose to go.
+        this.set({ lobby: m.lobby, ...(this.state.status === 'over' && m.lobby.phase === 'lobby' && this.wantLobby ? { status: 'lobby', over: null } : {}) });
         break;
       case 'start': {
         const { level, ...rest } = createGame(m.region, m.seed, m.seats);
@@ -156,7 +157,6 @@ export class RoomClient implements Source {
         this.view = { ...rest, level };
         this.batch = [];
         this.last = null;
-        this.wantLobby = true;
         this.set({ status: 'playing', over: null, round: this.state.round + (fresh || this.state.round === 0 ? 1 : 0) });
         break;
       }
@@ -167,6 +167,7 @@ export class RoomClient implements Source {
         this.onState?.();
         break;
       case 'over':
+        this.wantLobby = false;
         this.set({ over: m, status: 'over' });
         break;
       case 'err':
@@ -174,7 +175,7 @@ export class RoomClient implements Source {
         break;
     }
   }
-  private wantLobby = true;
+  private wantLobby = false;
 
   private send(o: unknown): void {
     const ws = this.ws;
@@ -226,7 +227,9 @@ export class RoomClient implements Source {
     this.send({ t: 'skin', skin });
   }
   playAgain(): void {
-    this.send({ t: 'again' });
+    this.wantLobby = true;
+    if (this.state.lobby?.phase === 'lobby') this.set({ status: 'lobby', over: null });
+    else this.send({ t: 'again' });
   }
   leave(): void {
     if (this.welcomed) this.send({ t: 'leave' });

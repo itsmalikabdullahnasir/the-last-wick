@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { InkStage, type StageLight, type StageOptions } from '@/ink/InkStage';
 import type { Vista } from '@/art/vistas';
 import { prefersReducedMotion } from '@/lib/settings';
@@ -19,6 +19,7 @@ interface Props {
 /** The painting behind every menu. The pointer is a small lantern that wets the page with colour. */
 export function InkBackdrop({ paint, sceneKey, lights, bloom = 0, options, reach = 170 }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const [life, setLife] = useState(0);
   const live = useRef({ paint, lights, bloom, reach });
   useEffect(() => {
     live.current = { paint, lights, bloom, reach };
@@ -32,6 +33,8 @@ export function InkBackdrop({ paint, sceneKey, lights, bloom = 0, options, reach
       cv.dataset.fallback = 'true';
       return;
     }
+    const again = () => setLife((n) => n + 1);
+    cv.addEventListener('webglcontextrestored', again);
     let marks: Vista['marks'] = {};
     let w = 0;
     let h = 0;
@@ -104,11 +107,12 @@ export function InkBackdrop({ paint, sceneKey, lights, bloom = 0, options, reach
       window.removeEventListener('resize', onResize);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerdown', onMove);
+      cv.removeEventListener('webglcontextrestored', again);
       stage.destroy();
     };
     // The stage lives as long as the screen does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [life]);
 
   const first = useRef(true);
   useEffect(() => {

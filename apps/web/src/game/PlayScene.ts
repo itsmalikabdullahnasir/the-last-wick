@@ -56,6 +56,7 @@ export class PlayScene extends Phaser.Scene {
   /** Frame times in ms, for the performance report. */
   frames: number[] = [];
   corrections: number[] = [];
+  bakeMs = 0;
   private b!: Bridge;
   private ink!: InkPipeline;
   private acc = 0;
@@ -80,6 +81,7 @@ export class PlayScene extends Phaser.Scene {
   private brambles: { img: Phaser.GameObjects.Image; x: number; y: number; k: number }[] = [];
   private shades = new Map<number, Phaser.GameObjects.Image>();
   private boss!: Phaser.GameObjects.Image;
+  private blaze!: Phaser.GameObjects.Image;
   private props: Phaser.GameObjects.Image[] = [];
   private tides: Phaser.GameObjects.Image[] = [];
   private gfx!: Phaser.GameObjects.Graphics;
@@ -124,6 +126,7 @@ export class PlayScene extends Phaser.Scene {
     const g = this.view;
     const lv = g.level;
     this.calm = prefersReducedMotion();
+    const began = performance.now();
     this.sheet = bake(this, lv, g.players.map((p) => p.role));
     for (let n = 0; this.textures.exists(`ground${n}`); n++) this.add.image(n * 2048, 0, `ground${n}`).setOrigin(0).setScale(2).setDepth(-1000);
     this.dress();
@@ -172,6 +175,7 @@ export class PlayScene extends Phaser.Scene {
     this.scale.on('resize', () => this.fit());
     this.fit();
     this.onState();
+    this.bakeMs = performance.now() - began;
     this.b.ready();
   }
 
@@ -213,7 +217,7 @@ export class PlayScene extends Phaser.Scene {
         const cv = document.createElement('canvas');
         cv.width = 1024;
         cv.height = lv.h * TILE * S;
-        const ctx = cv.getContext('2d')!;
+        const ctx = cv.getContext('2d', { willReadFrequently: true })!;
         ctx.fillStyle = '#157a8c';
         for (let r = 0; r < lv.h; r++)
           for (let c = 0; c < lv.w; c++)
@@ -253,6 +257,7 @@ export class PlayScene extends Phaser.Scene {
       const m = this.img(lv.boss === 'eel' ? 'bell' : 'mirror', s.x, s.y - (lv.boss === 'eel' ? 12 : 0));
       if (lv.boss === 'moth') this.mirrors.push({ img: m, o: -1 - i });
     });
+    this.blaze = this.img('blaze0', lv.beacon.x, lv.beacon.y - 112, lv.beacon.y - 1).setVisible(false);
     this.img('beacon', lv.beacon.x, lv.beacon.y);
     this.view.pickups.forEach((k) => {
       const kind = k.kind === 'plank' ? (lv.obstacles[lv.pickups[k.i].section]?.kind === 'bridge' ? 'plank' : 'shard') : k.kind;
@@ -636,6 +641,14 @@ export class PlayScene extends Phaser.Scene {
       }
     }
     const bc = lv.beacon;
+    const lit = g.phase === 'won' ? 1.25 : g.beacon * 0.7;
+    this.blaze.setVisible(lit > 0.02);
+    if (lit > 0.02) {
+      this.swap(this.blaze, `blaze${Math.floor(t * 9) % FRAMES}`);
+      const f = this.sheet.get('blaze0')!.scale;
+      const k = lerp(this.blaze.scaleX / f, lit, 1 - Math.exp(-dt * 5));
+      this.blaze.setScale(f * k, f * k * (1 + Math.sin(t * 13) * 0.04));
+    }
     if (g.beacon > 0) this.sparkFx.emitParticleAt(bc.x + (Math.random() - 0.5) * 40, bc.y - 130, 1);
   }
   private rays: { x: number; y: number; a: number; len: number }[] = [];

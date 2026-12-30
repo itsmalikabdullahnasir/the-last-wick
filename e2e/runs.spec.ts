@@ -17,6 +17,10 @@ test('two keepers finish the Ink Forest, and one reloads halfway', async ({ brow
   await expect(b.getByRole('heading', { name: /beacon burns|light went out/ })).toBeVisible();
   // Back to the same fire, ready for another run.
   await a.getByRole('button', { name: 'Back to the fire' }).click();
+  await expect(a.getByRole('button', { name: 'ready' })).toBeVisible();
+  // The other keeper is not pulled away from their results, and can follow when they like.
+  await expect(b.getByRole('heading', { name: /beacon burns|light went out/ })).toBeVisible();
+  await b.getByRole('button', { name: 'Back to the fire' }).click();
   await expect(b.getByRole('button', { name: 'ready' })).toBeVisible();
   clean(pt.errors);
 });

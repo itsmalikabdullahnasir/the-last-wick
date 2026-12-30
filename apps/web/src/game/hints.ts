@@ -12,7 +12,7 @@ export function hintFor(g: GameView, me: PlayerState): Hint | null {
   const o = g.obstacles[cur];
   const holding = l.holder === me.id;
   const near = (x: number, y: number, r: number) => dist(me.x, me.y, x, y) < r;
-  if (me.grab) return o.grabbers < 2 ? { key: 'none', text: 'Too heavy alone. A friend must take the other side' } : { key: 'act', text: 'Let go. Walk together to the hollow' };
+  if (me.grab) return o.grabbers < 2 ? { key: 'none', text: 'Too heavy alone. A friend must take the other side' } : { key: 'act', text: 'Let go' };
 
   const bc = g.level.beacon;
   const beaconReady = g.level.tutorial ? !def : g.boss.mode === 'gone';

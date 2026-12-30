@@ -6,7 +6,7 @@ import { EMOTE_ICON, PING_ICON } from '@/art/icons';
 import { drawBoss, drawKeeper, drawLantern, drawMark, drawShadow, type View } from '@/art/keepers';
 import { PALETTES } from '@/art/palettes';
 import {
-  FLOOR_PROPS, WALL_PROPS, drawBeacon, drawBell, drawBramble, drawCrank, drawFlask, drawHeavy, drawMemory, drawMirror, drawPlank, drawPlate, drawSeal, drawShard, drawSocket,
+  FLOOR_PROPS, WALL_PROPS, drawBeacon, drawBell, drawBlaze, drawBramble, drawCrank, drawFlask, drawHeavy, drawMemory, drawMirror, drawPlank, drawPlate, drawSeal, drawShard, drawSocket,
 } from '@/art/props';
 import { makeNoise } from '@/ink/glsl';
 
@@ -77,6 +77,7 @@ export function bake(scene: Phaser.Scene, lv: Level, roles: Role[]): Sheet {
   add('bell', 90, 100, 1.6, 45, 86, (c) => drawBell(c, seeded(8)));
   add('socket', 110, 80, 1.4, 55, 40, (c) => drawSocket(c, seeded(8)));
   add('beacon', 160, 210, 1.6, 80, 180, (c) => drawBeacon(c, seeded(8)));
+  for (let f = 0; f < FRAMES; f++) add(`blaze${f}`, 170, 180, 1.4, 85, 166, (c) => drawBlaze(c, seeded(8), f / FRAMES));
   add('gate', 150, 210, 1.4, 75, 194, (c) => gate(c, region));
   add('deck', 60, 150, 1.4, 30, 75, (c) => {
     const r = seeded(6);
