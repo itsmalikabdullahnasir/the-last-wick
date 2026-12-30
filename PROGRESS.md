@@ -8,8 +8,8 @@
 - [x] 5. Neon profiles, unlocks, ledger
 - [x] 6. Three design passes, performance, accessibility, mobile
 - [x] 7. Production deployment and final testing
+- [x] Renamed to The Last Wick; game server deploys itself from CI
 
 ## Left for a person
 
-- Add the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets so CI can deploy the game server. Until then: `pnpm --filter realtime run deploy`.
 - Play on real phones, with real friends, and listen to the sound. Tune the run length from that.

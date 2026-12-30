@@ -64,7 +64,7 @@ packages/shared  Game rules, level generator, bots, protocol, signatures. Used b
 ## Deployment
 
 - **Web:** Vercel builds `apps/web` from `main`. Set `DATABASE_URL`, `SHARED_SECRET`, `NEXT_PUBLIC_REALTIME_URL` and `NEXT_PUBLIC_SITE_URL`.
-- **Game server:** `pnpm --filter realtime run deploy`, after `wrangler secret put SHARED_SECRET` with the same value. To deploy from GitHub Actions instead, add the repository secrets `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers") and `CLOUDFLARE_ACCOUNT_ID`. Without them that CI step skips itself and says so.
+- **Game server:** GitHub Actions deploys it from `main` once every check passes. It needs the repository secrets `CLOUDFLARE_API_TOKEN` (permissions: Workers Scripts edit, Account Settings read) and `CLOUDFLARE_ACCOUNT_ID`. Without the token that step skips itself and says so. To deploy by hand: `pnpm --filter realtime run deploy`. The first time, also run `wrangler secret put SHARED_SECRET` with the same value the web app uses.
 - **Origins:** the addresses allowed to talk to the game server are in `apps/realtime/wrangler.jsonc`.
 - **Schema changes:** `pnpm --filter web db:generate`, then `db:migrate` against production.
 - Change `PROTOCOL_VERSION` when messages or the level generator change. Old tabs are then asked to reload.
