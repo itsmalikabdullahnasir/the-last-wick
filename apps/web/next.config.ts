@@ -3,6 +3,7 @@ import type { NextConfig } from 'next';
 const config: NextConfig = {
   transpilePackages: ['@lantern/shared'],
   poweredByHeader: false,
+  devIndicators: false,
   allowedDevOrigins: ['127.0.0.1', 'localhost'],
   headers: async () => [
     {

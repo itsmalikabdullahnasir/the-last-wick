@@ -12,7 +12,6 @@ export function paintGround(lv: Level): { cv: HTMLCanvasElement; x: number; y: n
   const W = lv.w * TILE * S;
   const H = lv.h * TILE * S;
   const out: { cv: HTMLCanvasElement; x: number; y: number }[] = [];
-  const at = (c: number, r: number) => (c < 0 || r < 0 || c >= lv.w || r >= lv.h ? T.WALL : lv.tiles[r * lv.w + c]);
   const t = TILE * S;
 
   for (let ox = 0; ox < W; ox += CHUNK) {
@@ -77,8 +76,8 @@ export function paintGround(lv: Level): { cv: HTMLCanvasElement; x: number; y: n
     each((c, r, k) => {
       const v = lv.tiles[k];
       const rn = seeded(k * 71 + 1);
-      const x = (c + 0.5) * t;
-      const y = (r + 0.5) * t;
+      const x = (c + rn()) * t;
+      const y = (r + rn()) * t;
       if (v === T.SHALLOW && rn() < 0.6) {
         const w = 5 + rn() * 9;
         ink(ctx, [[x - w, y], [x - w * 0.3, y - 2.5], [x + w * 0.4, y + 1], [x + w, y - 1]], 1.1, rn, { color: '#f3fffb', a: 0.8 });
@@ -86,36 +85,108 @@ export function paintGround(lv: Level): { cv: HTMLCanvasElement; x: number; y: n
         ink(ctx, [[x - 8, y - 5], [x, y + rn() * 4], [x + 9, y - 2 + rn() * 6]], 0.9, rn, { color: '#4f94ad', a: 0.8 });
       } else if (v === T.FLOOR && rn() < 0.22) {
         const w = 3 + rn() * 5;
-        ink(ctx, [[x - w, y], [x, y - w * 0.5], [x + w, y + 1]], 1, rn, { a: 0.32 });
+        ink(ctx, [[x - w * 0.5, y], [x - w * 0.3, y - w * 0.9]], 1.2, rn, { a: 0.34 });
+        ink(ctx, [[x, y], [x + w * 0.35, y - w]], 1.2, rn, { a: 0.34 });
       }
     });
 
     chasms(ctx, lv, t, c0, c1, pal.deep, pal.water);
 
-    // The brush line where floor meets wall.
-    each((c, r, k) => {
-      if (!floor(lv.tiles[k])) return;
-      const rn = seeded(k * 97 + 5);
-      const j = () => (rn() - 0.5) * 4;
-      const edge = (dc: number, dr: number) => {
-        const v = at(c + dc, r + dr);
-        if (v !== T.WALL && v !== T.CHASM) return;
-        const cx = (c + 0.5 + dc * 0.62) * t;
-        const cy = (r + 0.5 + dr * 0.62) * t;
-        const px = dr * t * 0.62;
-        const py = dc * t * 0.62;
-        const p: P[] = [[cx - px + j(), cy - py + j()], [cx + dc * 2 + j() * 0.5, cy + dr * 2 + j() * 0.5], [cx + px + j(), cy + py + j()]];
-        ink(ctx, p, v === T.CHASM ? 3.4 : 2.6, rn, { a: 0.85 });
-      };
-      edge(1, 0);
-      edge(-1, 0);
-      edge(0, 1);
-      edge(0, -1);
-    });
+    // The brush line where floor meets wall, traced around the shapes rather than along tile sides.
+    for (const line of contours(lv)) {
+      if (line.maxX * S < ox - 40 || line.minX * S > ox + CHUNK + 40) continue;
+      const rn = seeded(line.seed);
+      ink(ctx, line.pts.map(([x, y]) => [x * S, y * S] as P), 3.1, rn, { a: 0.9, taper: false });
+      ink(ctx, line.pts.map(([x, y]) => [x * S + 2.4, y * S + 3.2] as P), 1.2, rn, { a: 0.35, taper: false });
+    }
     out.push({ cv, x: ox / S, y: 0 });
   }
   return out;
 }
+
+interface Line { pts: P[]; minX: number; maxX: number; seed: number }
+let cached: { lv: Level; lines: Line[] } | null = null;
+
+/** Smooth outlines around all walkable ground, in world pixels. */
+function contours(lv: Level): Line[] {
+  if (cached?.lv === lv) return cached.lines;
+  // Two samples per tile, softened, so corners round off.
+  const W = lv.w * 2;
+  const H = lv.h * 2;
+  const raw = new Float32Array(W * H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const v = lv.tiles[(y >> 1) * lv.w + (x >> 1)];
+      raw[y * W + x] = v === T.WALL || v === T.CHASM || v === T.STONES || v === T.BRIDGE ? 0 : 1;
+    }
+  const f = new Float32Array(W * H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      let sum = 0;
+      let n = 0;
+      for (let j = -2; j <= 2; j++)
+        for (let i = -2; i <= 2; i++) {
+          const k = 5 - Math.abs(i) - Math.abs(j);
+          if (k <= 0) continue;
+          const xx = Math.min(W - 1, Math.max(0, x + i));
+          const yy = Math.min(H - 1, Math.max(0, y + j));
+          sum += raw[yy * W + xx] * k;
+          n += k;
+        }
+      f[y * W + x] = sum / n + Math.sin(x * 0.9 + lv.seed) * 0.05 + Math.sin(y * 1.1 + x * 0.35) * 0.05;
+    }
+  const u = TILE / 2;
+  const L = 0.36;
+  const segs = new Map<string, [P, string]>();
+  const pt = (x0: number, y0: number, x1: number, y1: number): P => {
+    const a = f[y0 * W + x0];
+    const b = f[y1 * W + x1];
+    const t = (L - a) / (b - a || 1);
+    return [(x0 + (x1 - x0) * t + 0.5) * u, (y0 + (y1 - y0) * t + 0.5) * u];
+  };
+  const id = (p: P) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
+  for (let y = 0; y < H - 1; y++)
+    for (let x = 0; x < W - 1; x++) {
+      const c = (f[y * W + x] > L ? 8 : 0) | (f[y * W + x + 1] > L ? 4 : 0) | (f[(y + 1) * W + x + 1] > L ? 2 : 0) | (f[(y + 1) * W + x] > L ? 1 : 0);
+      if (c === 0 || c === 15) continue;
+      const top = () => pt(x, y, x + 1, y);
+      const right = () => pt(x + 1, y, x + 1, y + 1);
+      const bot = () => pt(x, y + 1, x + 1, y + 1);
+      const left = () => pt(x, y, x, y + 1);
+      // Each pair runs with the floor on the same side, so the pieces chain into loops.
+      const pairs: [P, P][] = ({
+        1: [[left(), bot()]], 2: [[bot(), right()]], 3: [[left(), right()]], 4: [[right(), top()]], 5: [[left(), top()], [right(), bot()]], 6: [[bot(), top()]], 7: [[left(), top()]],
+        8: [[top(), left()]], 9: [[top(), bot()]], 10: [[top(), right()], [bot(), left()]], 11: [[top(), right()]], 12: [[right(), left()]], 13: [[right(), bot()]], 14: [[bot(), left()]],
+      } as Record<number, [P, P][]>)[c];
+      for (const [p, q] of pairs) segs.set(id(p), [q, id(q)]);
+      for (const [p] of pairs) starts.set(id(p), p);
+    }
+  const lines: Line[] = [];
+  let n = 0;
+  while (segs.size) {
+    const first = segs.keys().next().value as string;
+    let k = first;
+    const pts: P[] = [starts.get(first)!];
+    while (segs.has(k)) {
+      const [p, next] = segs.get(k)!;
+      segs.delete(k);
+      pts.push(p);
+      k = next;
+    }
+    // Break long loops into brush-length strokes with small overlaps.
+    const thin = pts.filter((_, i) => i % 2 === 0 || i === pts.length - 1);
+    for (let i = 0; i < thin.length - 1; i += 16) {
+      const part = thin.slice(i, i + 18);
+      if (part.length < 2) continue;
+      const xs = part.map((p) => p[0]);
+      lines.push({ pts: part, minX: Math.min(...xs), maxX: Math.max(...xs), seed: ++n * 71 });
+    }
+  }
+  starts.clear();
+  cached = { lv, lines };
+  return lines;
+}
+const starts = new Map<string, P>();
 
 function chasms(ctx: Ctx, lv: Level, t: number, c0: number, c1: number, deep: string, water: string): void {
   for (let r = 0; r < lv.h; r++)
@@ -126,7 +197,7 @@ function chasms(ctx: Ctx, lv: Level, t: number, c0: number, c1: number, deep: st
       const rn = seeded(k * 41);
       const x = (c + 0.5) * t;
       const y = (r + 0.5) * t;
-      trace(ctx, blob(x, y, t * 0.92, t * 0.92, rn, 0.1, 9));
+      trace(ctx, blob(x + (rn() - 0.5) * 5, y, t * (0.85 + rn() * 0.35), t * 0.95, rn, 0.16, 9));
       ctx.fillStyle = mix(deep, '#05070f', 0.35 + rn() * 0.15);
       ctx.fill();
     }
@@ -138,7 +209,8 @@ function chasms(ctx: Ctx, lv: Level, t: number, c0: number, c1: number, deep: st
       const rn = seeded(k * 43);
       const x = (c + 0.5) * t;
       const y = (r + 0.5) * t;
-      if (rn() < 0.35) ink(ctx, [[x - 9, y], [x - 2, y - 2], [x + 5, y + 2], [x + 11, y]], 1.1, rn, { color: water, a: 0.55 });
+      const deepLine = (rn() - 0.5) * t;
+      if (rn() < 0.55) ink(ctx, [[x - 14, y + deepLine], [x - 3, y - 3 + deepLine], [x + 6, y + 3 + deepLine], [x + 17, y + deepLine]], 1 + rn() * 1.6, rn, { color: water, a: 0.35 + rn() * 0.4 });
       if (v === T.STONES) {
         for (let i = 0; i < 2; i++) {
           const b = blob(x + (rn() - 0.5) * t * 0.5, y + (i - 0.5) * t * 0.5, t * 0.24, t * 0.18, rn, 0.12, 10);

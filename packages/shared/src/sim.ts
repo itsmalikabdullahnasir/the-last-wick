@@ -555,7 +555,7 @@ function stepObstacles(g: GameState, crank: number): void {
   switch (def.kind) {
     case 'plates': {
       o.on = fill(g, def.stations, 46, false);
-      o.progress = clamp(o.progress + (o.on.every(Boolean) ? DT / 5 : -DT / 4), 0, 1);
+      o.progress = clamp(o.progress + (o.on.every(Boolean) ? DT / (g.players.length === 2 ? 3 : 5) : -DT / 4), 0, 1);
       break;
     }
     case 'bridge': {
@@ -566,7 +566,8 @@ function stepObstacles(g: GameState, crank: number): void {
     }
     case 'relay': {
       const l = g.lantern;
-      if (l.mode === 'held' && l.x > def.limitX + 5 * TILE) o.progress = 1;
+      // Any catch past the middle counts: the light itself anchors the crossing.
+      if (l.mode === 'held' && l.x > def.limitX + 2.5 * TILE) o.progress = 1;
       break;
     }
     case 'heavy': {
@@ -621,7 +622,10 @@ function stepShadows(g: GameState, cap: number, every: number, fear: number): vo
       s.tm = 1.2;
     }
     if (s.mode === 'stun') {
-      if (s.tm <= 0) s.mode = 'flee', (s.tm = 1.5);
+      if (s.tm <= 0) {
+        s.mode = 'flee';
+        s.tm = 1.5;
+      }
       continue;
     }
     const dl = dist(s.x, s.y, l.x, l.y);

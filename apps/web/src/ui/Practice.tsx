@@ -35,7 +35,7 @@ export function Practice() {
     setRun(null);
   };
 
-  if (run) return <GameShell source={run} region={region} onEnd={end} onLeave={() => router.push('/')} pausable={(on) => (run.paused = on)} leaveLabel="Stop practising" />;
+  if (run) return <GameShell source={run} region={region} onEnd={end} onLeave={() => router.push('/')} pausable={(on) => run.pause(on)} leaveLabel="Stop practising" />;
   if (over) return <Results over={over} you={0} practice onAgain={() => setOver(null)} onLeave={() => router.push('/')} />;
   return (
     <>

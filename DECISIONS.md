@@ -1,0 +1,22 @@
+# Decisions
+
+| Decision | Why |
+| --- | --- |
+| **Phaser 3.90 rather than 4** | The ink effect needs its own ping-pong buffers inside the camera pipeline. Phaser 3's pipeline API for that is stable and documented. |
+| **One simulation for server, practice, lesson and tests** | A rule can only be right or wrong in one place. It also makes practice free: it never touches the server. |
+| **Fixed 20 Hz steps, one snapshot per step** | Outgoing WebSocket messages are free on Cloudflare, so snapshots favour smoothness. Measured in production: 50 ms median, under 60 ms at the 95th percentile. |
+| **Commands sent in pairs, none while idle** | Incoming messages are the tightest free limit. This gives about 55 four-player runs a day at worst. |
+| **WebSocket hibernation in the lobby** | An idle lobby costs no compute time. |
+| **Free-plan CPU measured first** | The docs disagree on whether free Durable Objects get 10 ms or 30 s per call. The first deployment was a four-player run under load: no call was cut off, and an average step costs about 0.2 ms. |
+| **A run is one region: seven obstacles and a finale** | Fits 10 to 15 minutes for people. Bots that know the way need 3 to 5. |
+| **Every sealed way needs parts from the dark first** | It keeps the core choice, risk or safety, in every section rather than only at bridges. |
+| **An uncaught lantern drifts back** | It makes relay throws a two-person job, and nobody can strand the team by throwing it away. |
+| **Two-player footprint stones are closer and quicker** | Simulation showed the walk plus the hold took 7.7 of the 8 seconds before fading. |
+| **Wisps fly freely, and revival is at the place they fell** | Scouting is useful, and the choice to go back for someone stays with the team. |
+| **Echoes replace players who do not return** | Otherwise a two-player run would be impossible to finish after one leaves. Runs with fewer than two people at the end are not saved. |
+| **Stateless signed guest passes** | No sign-up and no database write before a run ends. |
+| **Room codes use the plain typeface** | Blackletter X and J are hard to tell apart, and codes are read aloud. |
+| **Codes avoid I, L and O** | They are easily misread. |
+| **Neon `dev` branch for local work** | Test runs never reach the public ledger. |
+| **Site address `play-lantern-keepers`** | `lantern-keepers.vercel.app` already belongs to someone else. |
+| **TypeScript 6** | The newest version that `typescript-eslint` supports. |

@@ -14,6 +14,9 @@ precision highp float;
 precision mediump float;
 #endif
 varying vec2 outTexCoord;
+// Turned lookups keep the noise lattice from ever lining up with the page.
+vec2 turnA(vec2 p) { return vec2(p.x * 0.829 - p.y * 0.559, p.x * 0.559 + p.y * 0.829); }
+vec2 turnB(vec2 p) { return vec2(p.x * 0.454 - p.y * 0.891, p.x * 0.891 + p.y * 0.454); }
 `;
 
 export const PAINT_FRAG = `${COMMON}
@@ -37,8 +40,8 @@ void main() {
   vec2 p = uv + uShift;
   vec4 was = texture2D(uMainSampler, p);
   // Wet paint creeps into its neighbours, more where the paper drinks.
-  vec4 n1 = texture2D(uNoise, world / 900.0);
-  vec4 n2 = texture2D(uNoise, world / 260.0 + 0.37);
+  vec4 n1 = texture2D(uNoise, turnA(world) / 900.0);
+  vec4 n2 = texture2D(uNoise, turnB(world) / 290.0 + 0.37);
   float drink = 0.6 + n2.r * 1.6;
   float around = max(
     max(texture2D(uMainSampler, p + vec2(uTexel.x, 0.0) * drink).r, texture2D(uMainSampler, p - vec2(uTexel.x, 0.0) * drink).r),
@@ -107,9 +110,9 @@ float lum(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
 void main() {
   vec2 uv = outTexCoord;
   vec2 world = uOrigin + vec2(uv.x, 1.0 - uv.y) * uView;
-  vec4 n = texture2D(uNoise, world / 512.0);
-  vec4 fine = texture2D(uNoise, world / 150.0);
-  float paper = texture2D(uNoise, world / 61.0).r * 0.6 + fine.b * 0.4;
+  vec4 n = texture2D(uNoise, turnA(world) / 620.0);
+  vec4 fine = texture2D(uNoise, turnB(world) / 210.0);
+  float paper = texture2D(uNoise, turnA(world) / 97.0).r * 0.55 + texture2D(uNoise, turnB(world) / 71.0).g * 0.45;
 
   vec2 mem = texture2D(uPaint, uv + uPaintOff).rg;
   float paint = max(mem.r, smoothstep(0.0, 1.0, uBloom * 1.6 - n.g * 0.6));
@@ -125,13 +128,13 @@ void main() {
   float lu = lum(texture2D(uMainSampler, uv + warp + vec2(0.0, uPixel.y * 1.4)).rgb);
   float edge = clamp((abs(l - lr) + abs(l - lu)) * 2.6, 0.0, 1.0);
   float tone = pow(clamp(l * 1.06, 0.0, 1.0), 1.25);
-  tone = floor(tone * 5.0 + 0.5 + (fine.r - 0.5) * 1.1) / 5.0 * 0.45 + tone * 0.55;
+  tone = floor(tone * 5.0 + 0.5 + (fine.r - 0.5) * 0.9) / 5.0 * 0.35 + tone * 0.65;
   float hatch = sin((world.x + world.y) * 0.55 + n.r * 9.0) * 0.5 + 0.5;
   float shade = smoothstep(0.42, 0.1, l) * smoothstep(0.35, 0.8, hatch) * 0.35;
   tone = clamp(tone - shade - edge * 0.5, 0.0, 1.0);
   float near = mix(0.34 + uLift, 1.0, smoothstep(0.0, 0.85, glow));
   vec3 ink = mix(uInkDeep, uInkPale, tone * near);
-  ink *= 0.9 + paper * 0.2;
+  ink *= 0.93 + paper * 0.14;
 
   // --- watercolour ---
   float e = paint + (paper - 0.5) * 0.24 * (1.0 - smoothstep(0.7, 1.0, paint));
@@ -140,7 +143,7 @@ void main() {
   vec3 col = src;
   float g = lum(col);
   col = mix(vec3(g), col, 1.12);
-  col *= 0.93 + (paper - 0.5) * 0.26;
+  col *= 0.95 + (paper - 0.5) * 0.17;
   col = mix(col, col * col * 1.05, rim * 0.85);
   float ld = distance(world, uLamp.xy) / max(uLamp.z, 1.0);
   float warm = uLamp.w * (1.0 - smoothstep(0.0, 1.15, ld));

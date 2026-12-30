@@ -215,7 +215,7 @@ function build(region: Region, seed: number, layoutSeed: number, n: number, kind
       const cx = end - 11;
       if (kind !== 'heavy') def.planks = tune.shards;
       if (kind === 'plates') {
-        const pads: [number, number][] = [[cx, gr - 5], [cx, gr + 5], [cx - 6, gr]];
+        const pads: [number, number][] = n === 2 ? [[cx, gr - 4], [cx, gr + 4]] : [[cx, gr - 5], [cx, gr + 5], [cx - 6, gr]];
         for (const [c, r] of pads.slice(0, tune.plates)) {
           flat(c - 1, c + 1, r - 1, r + 1);
           corridor(cx, gr, c, r, 1.3);

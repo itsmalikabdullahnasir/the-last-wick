@@ -61,6 +61,9 @@ export class Controls {
     on(el, 'contextmenu', (e) => e.preventDefault());
   }
 
+  block(on: boolean): void {
+    this.blocked = on;
+  }
   use(d: Device): void {
     if (this.device === d) return;
     this.device = d;

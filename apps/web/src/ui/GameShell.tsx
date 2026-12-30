@@ -60,7 +60,6 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
     ctl.onDevice = setDevice;
     if (window.matchMedia('(pointer: coarse)').matches) ctl.use('touch');
     ctl.onWheel = (open) => setWheel(open);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the controls object belongs to this mounted canvas
     setControls(ctl);
     let dead = false;
     let n = 0;
@@ -101,7 +100,7 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
     return () => window.removeEventListener('keydown', esc);
   }, [pause, panel, openPause]);
   useEffect(() => {
-    if (controls) controls.blocked = pause || panel || !!notice;
+    controls?.block(pause || panel || !!notice);
   }, [controls, pause, panel, notice]);
   useEffect(() => {
     if (!caption) return;

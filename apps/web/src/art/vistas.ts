@@ -49,6 +49,36 @@ function hill(ctx: Ctx, w: number, h: number, y: number, amp: number, color: str
   ink(ctx, top, line, r, { taper: false });
 }
 
+/** Three drowned arches on shared piers, the last one broken. */
+function arcade(ctx: Ctx, x0: number, y: number, u: number, r: Rnd): void {
+  const bay = 104 * u;
+  const pier = 26 * u;
+  const h = 132 * u;
+  const top: P[] = [[x0 - pier / 2, y - h], [x0 + bay * 1.4, y - h - 6 * u], [x0 + bay * 2.35, y - h + 2 * u], [x0 + bay * 2.62, y - h * 0.8], [x0 + bay * 2.9, y - h * 0.86]];
+  const body: P[] = [[x0 - pier / 2, y], ...top, [x0 + bay * 3 + pier / 2, y - h * 0.52], [x0 + bay * 3 + pier / 2, y]];
+  shape(ctx, poly(body, r, 4), '#ead7ac', r, { line: 3.4, shade: '#8a6a58', blooms: 12 });
+  for (let i = 0; i < 3; i++) {
+    const cx = x0 + bay * (i + 0.5);
+    const half = (bay - pier) / 2;
+    const spring = y - h * 0.44;
+    const pts: P[] = [[cx - half, y + 3], [cx - half, spring]];
+    for (let k = 1; k < 8; k++) pts.push([cx - Math.cos((k / 8) * Math.PI) * half, spring - Math.sin((k / 8) * Math.PI) * half * (i === 2 ? 0.55 : 1)]);
+    pts.push([cx + half, spring], [cx + half, y + 3]);
+    ctx.beginPath();
+    pts.forEach((p, k) => (k ? ctx.lineTo(...p) : ctx.moveTo(...p)));
+    ctx.closePath();
+    const g = ctx.createLinearGradient(0, spring - half, 0, y);
+    g.addColorStop(0, '#f1b98a');
+    g.addColorStop(0.5, '#7fc4bd');
+    g.addColorStop(1, '#1f8a96');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ink(ctx, pts, 2.8, r, { taper: false });
+    for (const a of [0.25, 0.5, 0.75]) ink(ctx, [[cx - Math.cos(a * Math.PI) * half, spring - Math.sin(a * Math.PI) * half], [cx - Math.cos(a * Math.PI) * half * 1.25, spring - Math.sin(a * Math.PI) * half * 1.25]], 1.6, r, { a: 0.6 });
+    ink(ctx, [[cx - bay * 0.7, y + 8 * u], [cx, y + 11 * u], [cx + bay * 0.6, y + 7 * u]], 2, r, { color: '#e9fbf6', a: 0.85 });
+  }
+}
+
 export function landingVista(w: number, h: number, dpr: number): Vista {
   const [cv, ctx] = base(w, h, dpr);
   const r = seeded(2026);
@@ -70,7 +100,7 @@ export function landingVista(w: number, h: number, dpr: number): Vista {
   shape(ctx, poly(mtn, r, 6), '#8cc9d6', r, { line: 3.6, light: '#fdf1ea', shade: '#34628f', blooms: 12 });
   for (const f of [
     [[-20, -400], [-60, -250], [-20, -160], [-110, 20]], [[30, -395], [60, -240], [10, -130], [70, 30]], [[-190, -150], [-170, -80], [-240, 20]], [[190, -215], [160, -120], [230, 20]],
-  ] as P[][]) ink(ctx, f.map(([x, y]) => [hx + x * u, horizon + y * u] as P), 2.6, r, { a: 0.65 });
+  ] as P[][]) ink(ctx, poly(f.map(([x, y]) => [hx + x * u, horizon + y * u] as P), r, 2), 2.6, r, { a: 0.65 });
   for (const f of [[[-20, -400], [-80, -330], [-60, -250]], [[30, -395], [110, -250], [60, -240]], [[-60, -250], [-20, -160], [60, -240]]] as P[][]) {
     trace(ctx, poly(f.map(([x, y]) => [hx + x * u, horizon + y * u] as P), r, 2));
     ctx.fillStyle = rgba(f[0][0] > 0 ? '#e38d86' : '#ffffff', 0.4);
@@ -82,25 +112,15 @@ export function landingVista(w: number, h: number, dpr: number): Vista {
   // Drowned arches and a still lake on the right.
   const ly = horizon + 40 * u;
   shape(ctx, blob(w * (tall ? 0.95 : 0.93), ly + 62 * u, 440 * u, 84 * u, r, 0.05, 24), '#2aa0a6', r, { line: 2.8, shade: '#0e4a63', light: '#c6efe2', blooms: 12 });
-  for (let i = 0; i < 4; i++) {
-    const x = w - (330 - i * 112) * u;
-    const hh = (110 + ((i * 53) % 60)) * u;
-    const y = ly + (30 + (i % 2) * 16) * u;
-    const W = 34 * u;
-    shape(ctx, poly([[x - W, y], [x - W, y - hh], [x + W, y - hh - 8 * u], [x + W, y]], r, 4), '#e6d3a8', r, { line: 3, shade: '#8a6a58', blooms: 5 });
-    trace(ctx, [[x - 17 * u, y], [x - 18 * u, y - hh * 0.55], [x, y - hh * 0.82], [x + 18 * u, y - hh * 0.55], [x + 17 * u, y]]);
-    ctx.fillStyle = rgba('#12445c', 0.85);
-    ctx.fill();
-    ink(ctx, [[x - W * 1.5, y + 7 * u], [x, y + 10 * u], [x + W * 1.6, y + 6 * u]], 2, r, { color: '#e9fbf6', a: 0.8 });
-  }
-  for (const [x, y, s] of [[w - 90 * u, ly + 96 * u, 1], [w - 380 * u, ly + 74 * u, 0.7]] as const) at(ctx, x, y, s * u, () => WALL_PROPS.library[2].draw(ctx, seeded(8)));
+  arcade(ctx, w - 356 * u, ly + 52 * u, u, r);
+  for (const [x, y, s, k] of [[w - 60 * u, ly + 104 * u, 0.95, 8], [w - 415 * u, ly + 84 * u, 0.6, 3], [w - 235 * u, ly + 112 * u, 0.5, 5]] as const) at(ctx, x, y, s * u, () => WALL_PROPS.library[2].draw(ctx, seeded(k)));
 
   hill(ctx, w, h, horizon + 118 * u, 22 * u, '#a9bf62', r, 3);
 
   // Forest on the left, deepening toward the viewer.
   for (let i = 0; i < 9; i++) {
     const k = i / 9;
-    at(ctx, w * (tall ? 0.42 : 0.31) * (1 - k) - 20 * u + r() * 40 * u, horizon + (60 + k * 130) * u, (0.7 + k * 0.9) * u, () => tree(ctx, r, 150 + r() * 40));
+    at(ctx, w * (tall ? 0.42 : 0.31) * (1 - k) - 20 * u + r() * 40 * u, horizon + (60 + k * 130) * u, (0.7 + k * 0.9) * u, () => (i % 3 === 1 ? WALL_PROPS.forest[2].draw(ctx, r) : tree(ctx, r, 140 + r() * 50, i % 4 === 2 ? ['#c9a13a', '#8fae3f', '#d9843a'] : undefined)));
   }
   // The path.
   const py = tall ? h * 0.74 : h * 0.8;
@@ -143,7 +163,7 @@ export function campVista(w: number, h: number, dpr: number, region: Region, fol
   const u = tall ? Math.min(w / 620, h / 1000) : Math.min(w / 1320, h / 820);
   const night = mix(pal.deep, '#0b1430', 0.25);
   sky(ctx, w, h, [[0, night], [0.4, pal.water], [0.62, pal.sky], [1, pal.ground[0]]], r);
-  const hz = h * (tall ? 0.33 : 0.42);
+  const hz = h * (tall ? 0.33 : 0.36);
   dots(ctx, w / 2, hz * 0.4, w * 0.6, 90, '#fff6d8', r, 1.8);
   hill(ctx, w, h, hz + 20 * u, 40 * u, mix(pal.wall[0], pal.sky, 0.45), r);
   const set = WALL_PROPS[region];
@@ -152,7 +172,7 @@ export function campVista(w: number, h: number, dpr: number, region: Region, fol
     at(ctx, (i / 14) * w + (r() - 0.5) * 30, hz + (60 + k * 60 + r() * 20) * u, (0.95 + k * 0.85) * u, () => set[Math.floor(r() * set.length)].draw(ctx, r));
   }
   const cx = w / 2;
-  const cy = tall ? h * 0.55 : h * 0.66;
+  const cy = tall ? h * 0.55 : h * 0.56;
   shape(ctx, blob(cx, cy + 70 * u, w * 0.74, 230 * u, r, 0.04, 26), pal.ground[0], r, { line: 3, shade: mix(pal.ground[1], '#402c40', 0.4), blooms: 18, rim: 0.006 });
   shape(ctx, blob(cx, cy + 16 * u, 128 * u, 44 * u, r, 0.06, 20), mix(pal.ground[0], '#5d3b34', 0.45), r, { line: 2.4 });
   // Ring of stones and crossed logs.

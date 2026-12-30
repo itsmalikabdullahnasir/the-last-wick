@@ -67,7 +67,8 @@ export class Bot {
   private pathGoal: Pt | null = null;
   private pathAt = -1;
   private seq = 0;
-  private tapOn = false;
+  private tapAt = -99;
+  private tapBit = 0;
   private lastX = 0;
   private lastY = 0;
   private stuck = 0;
@@ -81,10 +82,13 @@ export class Bot {
     const plan = this.plan(g, me);
     cmd.btn = plan.btn;
     if (plan.tap) {
-      // Buttons act on the press, so alternate to create clean edges.
-      this.tapOn = !this.tapOn;
-      if (this.tapOn) cmd.btn |= plan.tap;
-    } else this.tapOn = false;
+      // Buttons act on the press. Wait for the world to answer before pressing again, or lag would undo it.
+      if (this.seq - this.tapAt > 11 || plan.tap !== this.tapBit) {
+        cmd.btn |= plan.tap;
+        this.tapAt = this.seq;
+        this.tapBit = plan.tap;
+      }
+    }
 
     if (plan.goal) {
       const d = dist(me.x, me.y, plan.goal.x, plan.goal.y);
@@ -92,7 +96,7 @@ export class Bot {
         const next = plan.mode === 'push' ? plan.goal : this.follow(g, me, plan.goal);
         if (next) {
           const a = Math.atan2(next.y - me.y, next.x - me.x);
-          const m = d < 40 && plan.mode !== 'push' ? 0.6 : 1;
+          const m = plan.mode === 'push' ? 1 : clamp(d / 70, 0.3, 1);
           cmd.mx = Math.cos(a) * m;
           cmd.my = Math.sin(a) * m;
           if (this.stuck > 14 && plan.mode !== 'push') {
@@ -268,7 +272,7 @@ export class Bot {
     const lv = g.level;
     const b = g.boss;
     const ar = lv.arena;
-    if (b.mode === 'gone') {
+    if (b.mode === 'gone' || lv.tutorial) {
       plan.goal = { x: lv.beacon.x - 40, y: lv.beacon.y };
       plan.stop = 30;
       if (dist(me.x, me.y, lv.beacon.x, lv.beacon.y) < 110) plan.btn |= BTN.ACT;
@@ -371,7 +375,8 @@ export class Bot {
       }
     }
 
-    if (me.fade > 0.55 && !me.lit && !me.grab) {
+    const committed = def?.kind === 'plates' && o.progress > 0.2;
+    if (me.fade > (committed ? 0.88 : 0.55) && !me.lit && !me.grab) {
       plan.goal = l;
       plan.stop = r * 0.4;
       return plan;
@@ -486,7 +491,7 @@ export class Bot {
   private finaleHelper(g: GameView, me: PlayerState, plan: Plan, helpers: PlayerState[], rank: number): Plan | null {
     const lv = g.level;
     const b = g.boss;
-    if (b.mode === 'gone') {
+    if (b.mode === 'gone' || lv.tutorial) {
       const spot = { x: lv.beacon.x - 30, y: lv.beacon.y + (rank % 2 ? 50 : -50) };
       plan.goal = spot;
       plan.stop = 24;

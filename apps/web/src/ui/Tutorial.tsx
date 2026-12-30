@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { dist } from '@lantern/shared';
 import { LocalSource } from '@/game/local';
 import { savedName } from '@/lib/api';
@@ -11,6 +11,12 @@ import { InkButton, InkLink, InkTitle } from './Ink';
 
 type Step = 'walk' | 'take' | 'beam' | 'throw' | 'fuel' | 'feed' | 'relay' | 'beacon';
 const ORDER: Step[] = ['walk', 'take', 'beam', 'throw', 'fuel', 'feed', 'relay', 'beacon'];
+
+const watchPointer = (f: () => void) => {
+  const m = window.matchMedia('(pointer: coarse)');
+  m.addEventListener('change', f);
+  return () => m.removeEventListener('change', f);
+};
 
 /** Eight short lessons in a real, tiny level, with one echo as the partner. */
 export function Tutorial() {
@@ -25,7 +31,7 @@ export function Tutorial() {
   const now = useRef<Step>('walk');
   const begun = useRef(0);
   const { keys } = useSettings();
-  const [touch] = useState(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
+  const touch = useSyncExternalStore(watchPointer, () => window.matchMedia('(pointer: coarse)').matches, () => false);
 
   useEffect(() => {
     now.current = 'walk';
@@ -38,13 +44,13 @@ export function Tutorial() {
       setStep(s);
     };
     // The echo waits politely until a lesson needs it.
-    src.botGate = (_, c) => {
+    src.holdEchoes((c) => {
       const l = src.view.lantern;
       const s = now.current;
       const free = s === 'relay' || s === 'beacon' || (s === 'feed' && l.holder !== 1);
       if (free) return c;
       return { ...c, mx: 0, my: 0, btn: 0 };
-    };
+    });
     const id = window.setInterval(() => {
       const g = src.view;
       const me = g.players[0];
@@ -64,7 +70,7 @@ export function Tutorial() {
     return () => window.clearInterval(id);
   }, [src]);
 
-  const k = keyLabel;
+  const k = (code: string) => `[${keyLabel(code)}]`;
   const text: Record<Step, string> = {
     walk: touch ? 'Slide your left thumb to walk' : `Walk with ${k(keys.up)} ${k(keys.left)} ${k(keys.down)} ${k(keys.right)}`,
     take: touch ? 'Go to the lantern and tap Use' : `Go to the lantern and press ${k(keys.act)}`,
@@ -86,9 +92,9 @@ export function Tutorial() {
     );
   }
   return (
-    <GameShell key={round} source={src} region="forest" intro={false} onEnd={() => setDone(Math.round((performance.now() - begun.current) / 1000))} onLeave={() => router.push('/')} pausable={(on) => (src.paused = on)} leaveLabel="Leave the lesson">
+    <GameShell key={round} source={src} region="forest" intro={false} onEnd={() => setDone(Math.round((performance.now() - begun.current) / 1000))} onLeave={() => router.push('/')} pausable={(on) => src.pause(on)} leaveLabel="Leave the lesson">
       <div className="lesson" role="status" key={step}>
-        <p>{text[step]}</p>
+        <p>{text[step].split(/\[(.+?)\]/).map((part, i) => (i % 2 ? <kbd key={i}>{part}</kbd> : <Fragment key={i}>{part}</Fragment>))}</p>
         <ol aria-label={`Lesson ${ORDER.indexOf(step) + 1} of ${ORDER.length}`}>{ORDER.map((s, i) => <li key={s} data-done={i < ORDER.indexOf(step)} data-now={s === step} />)}</ol>
       </div>
     </GameShell>

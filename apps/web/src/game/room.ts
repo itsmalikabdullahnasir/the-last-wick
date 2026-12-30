@@ -76,7 +76,7 @@ export class RoomClient implements Source {
       this.beat = window.setInterval(() => {
         if (ws.readyState !== WebSocket.OPEN) return;
         // No answer to the last beat means the line is dead even if the browser has not noticed.
-        if (this.beatAt && performance.now() - this.beatAt > 9000) return ws.close();
+        if (this.beatAt && performance.now() - this.beatAt > 7000) return this.gone(ws);
         if (!this.beatAt) {
           this.beatAt = performance.now();
           ws.send('p');
@@ -92,15 +92,20 @@ export class RoomClient implements Source {
       if (TEST_LAG) window.setTimeout(() => this.receive(ws, e.data as string), TEST_LAG / 2);
       else this.receive(ws, e.data as string);
     };
-    ws.onclose = (e) => {
-      if (this.ws !== ws) return;
-      window.clearInterval(this.beat);
-      this.beatAt = 0;
-      this.ws = null;
-      if (this.closed || this.state.status === 'refused') return;
-      if (e.code === 4001) return this.set({ status: 'refused', error: 'bad' });
-      this.again();
-    };
+    ws.onclose = (e) => this.gone(ws, e.code);
+  }
+
+  /** The line is lost. Never waits for a goodbye, because a dead network will not send one. */
+  private gone(ws: WebSocket, code = 0): void {
+    if (this.ws !== ws) return;
+    window.clearInterval(this.beat);
+    this.beatAt = 0;
+    this.ws = null;
+    ws.onmessage = ws.onclose = null;
+    if (ws.readyState < WebSocket.CLOSING) ws.close();
+    if (this.closed || this.state.status === 'refused') return;
+    if (code === 4001) return this.set({ status: 'refused', error: 'bad' });
+    this.again();
   }
 
   private again(): void {
@@ -126,7 +131,7 @@ export class RoomClient implements Source {
   }
 
   private receive(ws: WebSocket, text: string): void {
-    if (this.ws !== ws && this.ws !== null) return;
+    if (this.ws !== ws) return;
     const m = JSON.parse(text) as ServerMsg;
     switch (m.t) {
       case 'welcome':
@@ -242,6 +247,6 @@ export class RoomClient implements Source {
   }
   /** Used by tests to cut the line without warning. */
   cut(): void {
-    this.ws?.close();
+    if (this.ws) this.gone(this.ws);
   }
 }

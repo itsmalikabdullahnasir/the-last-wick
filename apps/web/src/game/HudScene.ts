@@ -45,6 +45,7 @@ export class HudScene extends Phaser.Scene {
     this.used.clear();
     const strong = getSettings().contrast;
     const me = s.me();
+    const taken: Pt[] = [];
 
     for (const p of g.players) {
       const a = s.actors.get(p.id)!;
@@ -59,8 +60,13 @@ export class HudScene extends Phaser.Scene {
       }
       if (p.id !== me.id && off) {
         // A brushed wedge at the edge of the page, with the friend's own shape and how faded they are.
-        const x = clamp(q.x, pad, W - pad);
-        const y = clamp(q.y, pad * 1.4, H - pad * 1.4);
+        let x = clamp(q.x, pad, W - pad);
+        let y = clamp(q.y, pad * 1.6, H - pad * 1.4);
+        for (let tries = 0; tries < 4 && taken.some((o) => Math.hypot(o.x - x, o.y - y) < 74 * u); tries++) {
+          if (x <= pad || x >= W - pad) y += y > H / 2 ? -78 * u : 78 * u;
+          else x += x > W / 2 ? -96 * u : 96 * u;
+        }
+        taken.push({ x, y });
         const ang = Math.atan2(q.y - y, q.x - x);
         const tip = 32 * u;
         this.g.fillStyle(0x17151d, 0.9).fillCircle(x, y, 20 * u);
@@ -70,7 +76,7 @@ export class HudScene extends Phaser.Scene {
         name.setVisible(true).setText(`${p.name}  ${Math.round(dist(a.x, a.y, me.x, me.y) / 48)}`).setPosition(clamp(x, 60 * u, W - 60 * u), y - 24 * u);
       } else {
         const tall = 74 * s.cameras.main.zoom;
-        name.setVisible(p.id !== me.id || strong).setText(!p.connected ? `${p.name} (asleep)` : p.bot ? `${p.name} (echo)` : p.name).setPosition(q.x, q.y - tall);
+        name.setVisible(p.id !== me.id || strong).setText(!p.connected ? `${p.name} (asleep)` : p.bot && s.remote ? `${p.name} (echo)` : p.name).setPosition(q.x, q.y - tall);
         if (p.id !== me.id || strong) this.icon(`m${p.id}`, `mark_${p.role}`, q.x - name.width / 2 - 11 * u, q.y - tall - 10 * u, u * 0.62);
         // How long is left, only when it matters.
         if (p.fade > 0.35 && !p.wisp) this.ring({ x: q.x, y: q.y - 26 * s.cameras.main.zoom }, 36 * s.cameras.main.zoom, 1 - p.fade, p.fade > 0.7 ? 0xff7d4d : 0xefe6d2);

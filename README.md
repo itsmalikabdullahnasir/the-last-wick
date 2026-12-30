@@ -1,0 +1,82 @@
+# Lantern Keepers
+
+A co-op browser game for 2 to 4 players. The world is living grey ink; the team carries one shared lantern, and where it shines, colour blooms like wet watercolour. Relight the Great Beacon at the end of each region, together.
+
+**Play:** https://play-lantern-keepers.vercel.app
+
+- One lantern. Whoever holds it is slow and cannot gather, but can focus a beam. Pass it, throw it, set it down.
+- Outside the light you fade in about 8 seconds and become a wisp. Friends bring you back by carrying the light to where you fell.
+- Seven obstacles per run, drawn from five kinds, and none can be solved by one keeper alone. Then a boss.
+- Three regions: Ink Forest, Drowned Library, Glass Mountain. Layouts change with every run.
+- Four roles: Ember, Weaver, Warden, Moth. Missing roles are made up for in teams of 2 and 3.
+- Learn in the 80-second lesson, or practise alone with bot echoes.
+
+## Setup
+
+You need Node 22 or newer, pnpm 10 and a Postgres database (a free Neon branch works).
+
+```sh
+pnpm install
+cp .env.example apps/web/.env.local                             # fill in DATABASE_URL and SHARED_SECRET
+cp apps/realtime/.dev.vars.example apps/realtime/.dev.vars      # same SHARED_SECRET
+pnpm --filter web db:migrate
+pnpm dev                                                        # web on :3000, game server on :8787
+```
+
+Open http://127.0.0.1:3000 in two windows. Add `?lag=150` to a room address to feel 150 ms of extra delay.
+
+| Command | What it does |
+| --- | --- |
+| `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` | The checks CI runs |
+| `pnpm e2e` | Playwright: rooms, joining, dropping, reconnecting, full runs |
+| `pnpm sim 14 forest -v` | Plays full bot runs offline to check balance |
+| `pnpm exec tsx scripts/bots.ts --web URL --rt URL --n 3 --region library` | Bots play a real run over the network. Add `--lose` or `--drop` |
+
+## Architecture
+
+```
+apps/web         Next.js on Vercel: pages, guest passes, saving runs, the ledger. Also the Phaser client.
+apps/realtime    Cloudflare Worker. One SQLite-backed Durable Object per room.
+packages/shared  Game rules, level generator, bots, protocol, signatures. Used by both, and by the tests.
+```
+
+**The rules run in one place.** `packages/shared/src/sim.ts` advances the world 20 times a second. The Durable Object runs it for online rooms, and the browser runs the same file for practice and the lesson. Clients send only inputs. Movement, fuel, fading, shadows and results are decided by the server.
+
+**Smooth under lag.** The client predicts its own movement with the server's movement code, replays unacknowledged input when a snapshot arrives, and eases out any difference. Everything else is interpolated about 110 ms in the past.
+
+**The ink.** `apps/web/src/ink/glsl.ts` holds two shader passes. The first keeps a low-resolution memory of where light has been, wicks it outward with ragged edges, and drains it over a few seconds. The second draws the scene as grey ink and as watercolour and lets that memory choose. The game and every menu share it. All art is drawn in code, and all sound is synthesised.
+
+**Trust.** Guest passes are signed by the web app and checked by the game server. Finished runs are signed by the game server and checked by the web app, so a browser cannot post a score. Every message is validated and rate-limited.
+
+**Reconnecting.** A seat is kept for 60 seconds. The lantern drops safely as soon as its holder disconnects. After a minute an echo (a bot) takes over so the others can finish, and the player can still come back. Empty rooms stop simulating at once and are deleted after a minute. Running games are saved at each obstacle and every 30 seconds, so a server restart does not end them.
+
+**Database.** Neon is written once, at the end of a run. During play it is never touched.
+
+## Deployment
+
+- **Web:** Vercel builds `apps/web` from `main`. Set `DATABASE_URL`, `SHARED_SECRET`, `NEXT_PUBLIC_REALTIME_URL` and `NEXT_PUBLIC_SITE_URL`.
+- **Game server:** `pnpm --filter realtime run deploy`, after `wrangler secret put SHARED_SECRET` with the same value. To deploy from GitHub Actions instead, add the repository secrets `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers") and `CLOUDFLARE_ACCOUNT_ID`. Without them that CI step skips itself and says so.
+- **Origins:** the addresses allowed to talk to the game server are in `apps/realtime/wrangler.jsonc`.
+- **Schema changes:** `pnpm --filter web db:generate`, then `db:migrate` against production.
+- Change `PROTOCOL_VERSION` when messages change shape. Old tabs are then asked to reload.
+
+## Free-tier limits
+
+Checked against the official docs on 30 December 2026. Nothing here needs a paid plan.
+
+| Service | Limit that matters | When it is reached |
+| --- | --- | --- |
+| Cloudflare Workers Free | 100,000 Durable Object requests a day (20 incoming WebSocket messages count as 1), 13,000 GB-s a day | Rooms fail until 00:00 UTC |
+| Vercel Hobby | 100 GB transfer, 1M function calls, 4 CPU-hours a month. Personal, non-commercial use only | The feature pauses, for up to 30 days |
+| Neon Free | 1 GB storage, 100 compute-hours, 5 GB transfer a month | Compute stops until the next month. The game stays playable, but runs are not saved |
+
+**How many matches a day?** Clients send at most 10 messages a second each, and none while standing still.
+
+- Requests: 4 players x 10 messages x 900 s / 20 = 1,800 per 15-minute run, so about **55 four-player runs a day** at worst.
+- Time: a room uses 0.128 GB. 13,000 GB-s is about 28 hours of open rooms, or about **85 runs a day** at 20 minutes each, lobby included.
+
+So plan for roughly **55 to 85 matches a day**. The smaller number of the two always applies.
+
+## Credits and licence
+
+See [CREDITS.md](CREDITS.md). Design choices are explained in [DECISIONS.md](DECISIONS.md).

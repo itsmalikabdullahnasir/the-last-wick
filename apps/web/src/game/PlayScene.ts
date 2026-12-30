@@ -77,7 +77,7 @@ export class PlayScene extends Phaser.Scene {
   private pads: { img: Phaser.GameObjects.Image; o: number; i: number }[] = [];
   private lamps = new Map<number, Phaser.GameObjects.Image>();
   private items: Phaser.GameObjects.Image[] = [];
-  private brambles: { img: Phaser.GameObjects.Image; x: number; y: number }[] = [];
+  private brambles: { img: Phaser.GameObjects.Image; x: number; y: number; k: number }[] = [];
   private shades = new Map<number, Phaser.GameObjects.Image>();
   private boss!: Phaser.GameObjects.Image;
   private props: Phaser.GameObjects.Image[] = [];
@@ -187,8 +187,8 @@ export class PlayScene extends Phaser.Scene {
         const y = (r + 0.5) * TILE;
         const n = Math.floor(rn() * VARIANTS);
         if (v === T.BRAMBLE) {
-          const b = this.img(`bramble${n % 3}`, x + (rn() - 0.5) * 10, y + 14).setFlipX(rn() < 0.5);
-          this.brambles.push({ img: b, x, y });
+          const b = this.img(`bramble${n % 3}`, x + (rn() - 0.5) * 26, y + 12 + (rn() - 0.5) * 20).setFlipX(rn() < 0.5);
+          this.brambles.push({ img: b, x, y, k: 0.8 + rn() * 0.45 });
           continue;
         }
         if (v !== T.WALL) {
@@ -269,6 +269,9 @@ export class PlayScene extends Phaser.Scene {
     this.cameras.main.setZoom(this.cam.zoom);
   }
 
+  get remote(): boolean {
+    return this.b.source.remote;
+  }
   me(): PlayerState {
     return this.view.players.find((p) => p.id === this.you) ?? this.view.players[0];
   }
@@ -547,8 +550,10 @@ export class PlayScene extends Phaser.Scene {
 
     for (const b of this.brambles) {
       const open = dist(b.x, b.y, l.x, l.y) < r * 0.95;
-      const k = lerp(b.img.scaleY, this.sheet.get('bramble0')!.scale * (open ? 0.22 : 1), 1 - Math.exp(-dt * 7));
-      b.img.setScale(this.sheet.get('bramble0')!.scale * (open ? 0.8 : 1), k).setAlpha(open ? 0.55 : 1);
+      // Briars curl away from the light and creep back when it leaves.
+      const full = this.sheet.get('bramble0')!.scale * b.k;
+      const ease = 1 - Math.exp(-dt * 7);
+      b.img.setScale(full * (open ? 0.75 : 1), lerp(b.img.scaleY, full * (open ? 0.16 : 1), ease)).setAlpha(lerp(b.img.alpha, open ? 0.3 : 1, ease));
     }
     for (const w of this.tides) w.setAlpha(tideAt(lv.region, g.t) * (0.5 + Math.sin(t * 1.4) * 0.05)).setY(Math.sin(t * 0.9) * 3);
 

@@ -55,7 +55,7 @@ export function goalFor(g: GameView): Goal {
       case 'bridge':
         return { id: `${cur}:bridge`, title: 'The broken bridge', text: 'Two keepers haul the two ropes together' };
       case 'relay':
-        return { id: `${cur}:relay`, title: 'Stepping stones', text: 'Too narrow for the lantern. Send a friend across the dark, then throw it to them' };
+        return { id: `${cur}:relay`, title: 'Stepping stones', text: 'The lantern cannot cross. Send a friend over, then throw it to them' };
       case 'heavy':
         return { id: `${cur}:heavy`, title: 'A heavy thing', text: 'Two keepers lift it together and carry it to the hollow' };
       case 'mirrors':

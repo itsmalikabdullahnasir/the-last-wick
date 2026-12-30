@@ -1,0 +1,126 @@
+import { expect, test, type Page } from '@playwright/test';
+import { clean, view, watch } from './kit';
+
+test('the landing page works at once, by keyboard too', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Lantern Keepers' })).toBeVisible();
+  await page.getByLabel('Have a code?').fill('ab');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status')).toContainText('five letters');
+  clean(errors);
+  await page.getByLabel('Have a code?').fill('zzzzz');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status')).toContainText('No room is called ZZZZZ');
+  await page.getByRole('button', { name: 'Create room' }).focus();
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/\/r\/[A-Z]{5}/);
+  await expect(page.getByRole('button', { name: 'ready' })).toBeVisible();
+});
+
+test('a friend can join by typing the code', async ({ browser }) => {
+  const a = await (await browser.newContext()).newPage();
+  await a.goto('/');
+  await a.getByRole('button', { name: 'Create room' }).click();
+  await a.waitForURL(/\/r\/[A-Z]{5}/);
+  const b = await (await browser.newContext()).newPage();
+  await b.goto('/');
+  await b.getByLabel('Have a code?').fill(a.url().slice(-5).toLowerCase());
+  await b.getByRole('button', { name: 'Join room' }).click();
+  await expect(a.getByRole('list', { name: 'Keepers here' }).getByRole('listitem')).toHaveCount(2);
+  // Roles are unique: the second keeper cannot take the first one's.
+  await expect(b.getByRole('radio', { name: /Ember/ })).toBeDisabled();
+});
+
+test('settings are kept, and keys can be changed', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: /Throw lantern/ }).click();
+  await page.keyboard.press('KeyT');
+  await page.getByLabel('Motion').selectOption('reduced');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('button', { name: /Throw lantern: T/ })).toBeVisible();
+  await expect(page.getByLabel('Motion')).toHaveValue('reduced');
+});
+
+test('the ledger opens', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('/ledger');
+  await expect(page.getByRole('heading', { name: 'The ledger' })).toBeVisible();
+  await page.getByRole('button', { name: 'Glass Mountain' }).click();
+  await expect(page.getByText(/Nobody has relit|with \d+ memor/).first()).toBeVisible();
+  clean(errors);
+});
+
+/** Steers with real key presses until close to a point. */
+async function walk(p: Page, to: () => Promise<{ x: number; y: number }>, near = 26, until?: () => Promise<boolean>): Promise<void> {
+  const held = new Set<string>();
+  const set = async (k: string, on: boolean) => {
+    if (on === held.has(k)) return;
+    if (on) held.add(k);
+    else held.delete(k);
+    await (on ? p.keyboard.down(k) : p.keyboard.up(k));
+  };
+  for (let i = 0; i < 260; i++) {
+    const v = await view(p);
+    const me = v.players[v.you];
+    const t = await to();
+    const dx = t.x - me.x;
+    const dy = t.y - me.y;
+    if (Math.hypot(dx, dy) < near || (await until?.())) break;
+    await set('KeyD', dx > 9);
+    await set('KeyA', dx < -9);
+    await set('KeyS', dy > 9);
+    await set('KeyW', dy < -9);
+    await p.waitForTimeout(45);
+  }
+  for (const k of [...held]) await set(k, false);
+}
+
+test('the first lesson can be finished with the keyboard in under 90 seconds', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('/tutorial');
+  await page.waitForSelector('.game[data-ready=true]');
+  const lesson = page.locator('.lesson p');
+  const T = 48;
+  await walk(page, async () => ({ x: 10 * T, y: 14 * T }), 20);
+  await expect(lesson).toContainText('Go to the lantern');
+  for (let i = 0; i < 6 && (await view(page)).holder !== 0; i++) {
+    await walk(page, async () => { const v = await view(page); return { x: v.lx, y: v.ly }; }, 44);
+    await page.keyboard.press('KeyE');
+    await page.waitForTimeout(250);
+  }
+  await expect(lesson).toContainText('focus the beam');
+  await page.keyboard.down('ShiftLeft');
+  await expect(lesson).toContainText('throw', { timeout: 6000 });
+  await page.keyboard.up('ShiftLeft');
+  for (let i = 0; i < 6 && (await view(page)).holder === 0; i++) {
+    const v = await view(page);
+    await walk(page, async () => ({ x: v.players[1].x + 60, y: v.players[1].y }), 40);
+    await page.keyboard.press('KeyF');
+    await page.waitForTimeout(500);
+  }
+  await expect(lesson).toContainText('Fuel lies in the dark');
+  await walk(page, async () => ({ x: 12.5 * T, y: 10.4 * T }), 22);
+  await walk(page, async () => ({ x: 12.5 * T, y: 7.5 * T }), 14);
+  await expect(lesson).toContainText('Hurry back');
+  await walk(page, async () => ({ x: 12.5 * T, y: 11 * T }), 24);
+  for (let i = 0; i < 6 && (await view(page)).players[0].flasks > 0; i++) {
+    await walk(page, async () => { const v = await view(page); return { x: v.lx, y: v.ly }; }, 56);
+    await page.keyboard.press('KeyE');
+    await page.waitForTimeout(250);
+  }
+  await expect(lesson).toContainText('stones are too narrow');
+  await walk(page, async () => ({ x: 15 * T, y: 12.5 * T }), 26);
+  await walk(page, async () => ({ x: 23 * T, y: 12.5 * T }), 24);
+  await expect(lesson).toContainText('beacon', { timeout: 40_000 });
+  await walk(page, async () => ({ x: 32 * T, y: 12.6 * T }), 40);
+  await page.keyboard.down('KeyE');
+  await expect(page.getByRole('heading', { name: 'You are a keeper' })).toBeVisible({ timeout: 40_000 });
+  const secs = Number(/in (\d+) seconds/.exec(await page.locator('.tag').innerText())![1]);
+  console.log(`tutorial finished in ${secs}s`);
+  expect(secs).toBeLessThan(90);
+  clean(errors);
+});

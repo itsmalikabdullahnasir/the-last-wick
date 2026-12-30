@@ -283,18 +283,23 @@ export function drawBeacon(ctx: Ctx, r: Rnd): void {
   for (const s of [-1, 1]) ink(ctx, [[s * 38, -106], [s * 44, -136], [s * 26, -160]], 5.5, r);
 }
 export function drawBramble(ctx: Ctx, r: Rnd): void {
-  for (let i = 0; i < 6; i++) {
-    const a = r() * 6.28;
-    const p: P[] = [[Math.cos(a) * 30, Math.sin(a) * 24], [(r() - 0.5) * 24, -16 - r() * 14], [-Math.cos(a) * 30, -Math.sin(a) * 20]];
-    ink(ctx, p, 7, r, { color: '#20131f' });
-    for (let k = 0; k < 4; k++) {
-      const t = 0.2 + k * 0.2;
-      const x = p[0][0] * (1 - t) + p[2][0] * t;
-      const y = p[0][1] * (1 - t) + p[2][1] * t - 12 * Math.sin(t * 3.14);
-      ink(ctx, [[x, y], [x + (r() - 0.5) * 18, y - 11]], 3.4, r, { color: '#20131f' });
+  const dark = '#2a1524';
+  for (let i = 0; i < 4; i++) {
+    const x0 = -44 + r() * 26;
+    const x1 = 18 + r() * 28;
+    const y0 = 10 - r() * 26;
+    const h = 24 + r() * 26;
+    const at = (t: number): P => [x0 + (x1 - x0) * t, y0 + (r() - 0.5) * 2 - Math.sin(t * Math.PI) * h + t * (r() * 3)];
+    const line = [0, 0.2, 0.4, 0.6, 0.8, 1].map(at);
+    ink(ctx, line, 7.5, r, { color: dark, taper: false });
+    ink(ctx, line.map(([x, y]) => [x - 1, y - 1.6] as P), 1.8, r, { color: '#8d3f4e', a: 0.8 });
+    for (let k = 1; k < 9; k++) {
+      const [x, y] = at(k / 9);
+      const s = k % 2 ? 1 : -1;
+      ink(ctx, [[x, y], [x + 3 * s, y - 6 * s], [x + 7 * s, y - 10 * s]], 3.2, r, { color: dark });
     }
+    if (r() < 0.6) shape(ctx, blob(x0 + (x1 - x0) * 0.5, y0 - h + 3, 5.5, 5.5, r, 0.1, 9), '#d9432f', r, { line: 1.6, blooms: 0 });
   }
-  dots(ctx, 0, -8, 22, 5, '#d9432f', r, 3.4);
 }
 
 /** Renders any prop into its own canvas, with the base point at (ax, ay). */

@@ -8,27 +8,30 @@ export class LocalSource implements Source {
   remote = false;
   events: GameEvent[] = [];
   onState: (() => void) | null = null;
-  paused = false;
+  private paused = false;
   /** The tutorial can hold its echo still until the lesson needs it. */
-  botGate: ((bot: number, cmd: Cmd) => Cmd) | null = null;
-  /** Plays this keeper as well. Used by automated tests. */
-  auto: Bot | null = null;
+  private gate: ((cmd: Cmd) => Cmd) | null = null;
   private bots: Bot[];
 
   constructor(kind: 'practice' | 'tutorial', region: Region, seed: number, seats: Seat[]) {
     this.view = kind === 'tutorial' ? createTutorial(seats) : createGame(region, seed, seats);
     this.bots = seats.filter((s) => s.bot).map((s) => new Bot(s.id));
   }
+  pause(on: boolean): void {
+    this.paused = on;
+  }
+  holdEchoes(gate: (cmd: Cmd) => Cmd): void {
+    this.gate = gate;
+  }
   tick(cmd: Cmd): boolean {
     if (this.paused || this.view.phase !== 'play') {
       this.onState?.();
       return false;
     }
-    const mine = this.auto ? { ...this.auto.think(this.view), seq: cmd.seq } : cmd;
-    const cmds = new Map<number, Cmd>([[this.you, mine]]);
+    const cmds = new Map<number, Cmd>([[this.you, cmd]]);
     for (const b of this.bots) {
       const c = b.think(this.view);
-      cmds.set(b.slot, this.botGate ? this.botGate(b.slot, c) : c);
+      cmds.set(b.slot, this.gate ? this.gate(c) : c);
     }
     step(this.view, (p) => cmds.get(p.id) ?? null);
     this.events.push(...this.view.events);

@@ -103,8 +103,14 @@ export class Room extends DurableObject<Env> {
     if (seat) await this.handle(seat, msg);
   }
 
-  override async webSocketClose(ws: WebSocket): Promise<void> {
+  override async webSocketClose(ws: WebSocket, code: number): Promise<void> {
     await this.dropped(ws);
+    try {
+      // Answer the goodbye so the browser can let go of the socket.
+      ws.close(code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code) ? code : 1000);
+    } catch {
+      // Already closed.
+    }
   }
   override async webSocketError(ws: WebSocket): Promise<void> {
     await this.dropped(ws);
