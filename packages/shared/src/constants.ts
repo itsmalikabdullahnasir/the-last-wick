@@ -42,6 +42,11 @@ export const REACH = 74;
 export const HOLDER_IDLE_SECONDS = 25;
 export const LAMP_RADIUS = 125;
 
+/** Until the first gate opens the night is kind: the flame burns slowly, fading takes longer and the worst things stay away. */
+export const FIRST_BURN = 0.5;
+export const FIRST_FADE = 1.6;
+export const FIRST_CALM_SECONDS = 70;
+
 /** Tallow stands still while somebody awake is facing him from within this range and angle. */
 export const WATCH_RANGE = 580;
 export const WATCH_HALF = 0.62;

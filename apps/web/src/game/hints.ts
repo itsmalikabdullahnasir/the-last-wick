@@ -50,6 +50,7 @@ export interface Goal { id: string; title: string; text: string }
 export function goalFor(g: GameView): Goal {
   const t = hunter(g);
   if (t) return t.mode === 'windup' ? { id: 'hush', title: 'Hush', text: 'Stay close. Somebody is here' } : { id: 'hunt', title: 'Tallow is here', text: 'He only moves when nobody is looking. One of you must keep facing him' };
+  if (g.lantern.fuel < 24 && !g.level.tutorial && g.boss.mode !== 'gone') return { id: 'fuel', title: 'The light is failing', text: 'Bring a flask of fuel to the lantern, quickly' };
   const cur = currentObstacle(g);
   const def = g.level.obstacles[cur];
   if (def) {
@@ -57,7 +58,7 @@ export function goalFor(g: GameView): Goal {
     const left = def.planks - o.planks;
     if (left > 0) {
       const what = def.kind === 'bridge' ? (left > 1 ? 'planks' : 'plank') : left > 1 ? 'rune shards' : 'rune shard';
-      return { id: `${cur}:parts:${left}`, title: def.kind === 'bridge' ? 'The broken bridge' : 'A sleeping gate', text: `Find ${left} more ${what} in the dark nearby and bring ${left > 1 ? 'them' : 'it'} here` };
+      return { id: `${cur}:parts:${left}`, title: def.kind === 'bridge' ? 'The broken bridge' : 'A sleeping gate', text: `Find ${left} more ${what} in the dark and bring ${left > 1 ? 'them' : 'it'} to the ${def.kind === 'bridge' ? 'bridge' : 'gate with the sleeping eye'}` };
     }
     switch (def.kind) {
       case 'plates':

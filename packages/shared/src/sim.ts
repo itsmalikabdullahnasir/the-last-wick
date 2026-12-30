@@ -2,7 +2,7 @@ import {
   ABILITY_COOLDOWN, BEAM_AMBIENT, BEAM_BURN, BEAM_HALF_ANGLE, BEAM_LENGTH, BTN, DT, EMBER_THROW_RANGE, FADE_SECONDS, FLASK_FUEL,
   FUEL_MAX, FUEL_SECONDS, HOLDER_IDLE_SECONDS, HOLDER_SPEED, LAMP_RADIUS, MOTH_FADE_SECONDS, PICKUP_RANGE, PLAYER_SPEED, REACH,
   RECOVER_SECONDS, REVEAL_RADIUS, REVEAL_SECONDS, REVIVE_SECONDS, SHIELD_SECONDS, THREAD_BREAK, THREAD_RANGE, THREAD_SECONDS, THROW_RANGE,
-  THROW_CONE, THROW_NEAR, THROW_SPEED, TILE, WARD_RADIUS, FREE_PRESS, FREE_SECONDS, HUNT_SECONDS, TRAP_REACH, WARMTH_MAX, WARMTH_SECONDS, WATCH_HALF, WATCH_RANGE, WISP_SPEED, angleDiff, clamp, dist, echoesFor, flaskCapacity, lightRadius, rngNext, tideAt, tuningFor, gustAt,
+  THROW_CONE, THROW_NEAR, THROW_SPEED, TILE, WARD_RADIUS, FIRST_BURN, FIRST_CALM_SECONDS, FIRST_FADE, FREE_PRESS, FREE_SECONDS, HUNT_SECONDS, TRAP_REACH, WARMTH_MAX, WARMTH_SECONDS, WATCH_HALF, WATCH_RANGE, WISP_SPEED, angleDiff, clamp, dist, echoesFor, flaskCapacity, lightRadius, rngNext, tideAt, tuningFor, gustAt,
   type Region, type Role,
 } from './constants';
 import { T, generateLevel, tutorialLevel, type Level, type Pt } from './level';
@@ -48,6 +48,8 @@ export function currentObstacle(g: GameView): number {
 export function moveEnv(g: GameView): MoveEnv {
   return { level: g.level, solved: g.obstacles.map((o) => o.solved), lx: g.lantern.x, ly: g.lantern.y, fuel: g.lantern.fuel, t: g.t };
 }
+/** The first stretch of a run, where everyone is still finding their feet. */
+export const opening = (g: GameView): boolean => !g.level.tutorial && g.obstacles.length > 0 && !g.obstacles[0].solved;
 /** Keepers who can still act: present and not a wisp. */
 export const awake = (p: PlayerState) => p.connected && !p.wisp;
 
@@ -154,7 +156,7 @@ export function step(g: GameState, input: Inputs): void {
     }
   }
   moveHeavy(g, input, env);
-  stepLantern(g, tune.burn * omen.burn * (1 - 0.03 * g.warmth));
+  stepLantern(g, tune.burn * omen.burn * (1 - 0.03 * g.warmth) * (opening(g) ? FIRST_BURN : 1));
   collect(g);
   stepLight(g);
   stepObstacles(g, echo.crankBoost);
@@ -483,7 +485,7 @@ function stepLight(g: GameState): void {
       continue;
     }
     if (p.lit) p.fade = Math.max(0, p.fade - DT / RECOVER_SECONDS);
-    else p.fade += DT / (p.role === 'moth' ? MOTH_FADE_SECONDS : FADE_SECONDS);
+    else p.fade += DT / ((p.role === 'moth' ? MOTH_FADE_SECONDS : FADE_SECONDS) * (opening(g) ? FIRST_FADE : 1));
     if (p.fade >= 1) {
       if (g.level.tutorial) {
         p.fade = 0.97;
@@ -637,7 +639,7 @@ function stepShadows(g: GameState, cap: number, every: number, fear: number): vo
   const l = g.lantern;
   const alive = g.players.filter(awake);
   const progress = currentObstacle(g) / Math.max(1, g.obstacles.length);
-  if (g.t >= g.nextShadow && alive.length) {
+  if (g.t >= g.nextShadow && alive.length && !(opening(g) && g.t < FIRST_CALM_SECONDS)) {
     g.nextShadow = g.t + every * (1.15 - 0.4 * progress) * (0.8 + rand(g) * 0.5);
     if (g.shadows.filter((s) => s.kind !== 'tallow').length < cap) {
       const near = alive[Math.floor(rand(g) * alive.length)];
@@ -646,7 +648,7 @@ function stepShadows(g: GameState, cap: number, every: number, fear: number): vo
         const x = clamp(near.x + Math.cos(a) * 560, TILE, (g.level.w - 1) * TILE);
         const y = clamp(near.y + Math.sin(a) * 560, TILE, (g.level.h - 1) * TILE);
         if (isLit(g, x, y)) continue;
-        const mask = g.t > 60 && !g.shadows.some((s) => s.kind === 'mimic') && rand(g) < 0.17 * g.level.omen.mimic;
+        const mask = !opening(g) && !g.shadows.some((s) => s.kind === 'mimic') && rand(g) < 0.17 * g.level.omen.mimic;
         const kind = mask ? 'mimic' : rand(g) < 0.45 + (l.mode === 'ground' ? 0.2 : 0) ? 'snuffer' : 'stalker';
         g.shadows.push({ id: g.nextId++, kind, x, y, hp: 1, mode: 'prowl', tm: 0, a, cool: mask ? 2 : 5 + rand(g) * 5, skin: mask ? disguise(g, near) : -1 });
         break;
@@ -789,7 +791,7 @@ function stepHunt(g: GameState): void {
   const s = hunter(g);
   if (!s) {
     if (g.t < g.nextHunt) return;
-    if (alive.length < 2 || g.boss.mode !== 'sleep' || currentObstacle(g) >= g.obstacles.length) {
+    if (alive.length < 2 || g.boss.mode !== 'sleep' || opening(g) || currentObstacle(g) >= g.obstacles.length) {
       g.nextHunt = g.t + 12;
       return;
     }

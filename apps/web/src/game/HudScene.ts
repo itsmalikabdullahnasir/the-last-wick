@@ -34,6 +34,44 @@ export class HudScene extends Phaser.Scene {
     this.g.lineStyle(4 * u, color, 1).beginPath().arc(p.x, p.y, r, -Math.PI / 2, -Math.PI / 2 + Math.min(1, v) * Math.PI * 2).strokePath();
   }
 
+  /** Points to what the team needs next: a missing part, or fuel when the flame is low. */
+  private guide(time: number, W: number, H: number, u: number): void {
+    const s = this.play;
+    const g = s.view;
+    if (g.phase !== 'play' || g.level.tutorial) return;
+    const me = s.actors.get(s.you)!;
+    const cur = currentObstacle(g);
+    const d = g.level.obstacles[cur];
+    const limit = d ? d.limitX : Infinity;
+    const nearest = (kind: 'flask' | 'plank') => g.pickups.filter((k) => !k.taken && k.kind === kind && k.x < limit && dist(k.x, k.y, me.x, me.y) < 1300).sort((a, b) => dist(a.x, a.y, me.x, me.y) - dist(b.x, b.y, me.x, me.y))[0];
+    const carrying = g.players.filter((p) => p.plank).length;
+    const want: ['flask' | 'part', { x: number; y: number }][] = [];
+    if (d && g.obstacles[cur].planks + carrying < d.planks) {
+      const k = nearest('plank');
+      if (k) want.push(['part', k]);
+    }
+    if (g.lantern.fuel < 42 && !g.players.some((p) => p.flasks > 0)) {
+      const k = nearest('flask');
+      if (k) want.push(['flask', k]);
+    }
+    for (const [what, k] of want) {
+      const q = s.toScreen(k.x, k.y - 12);
+      const pad = 42 * u;
+      const x = clamp(q.x, pad, W - pad);
+      const y = clamp(q.y, pad * 2.4, H - pad);
+      const key = what === 'flask' ? 'flask' : d?.kind === 'bridge' ? 'plank' : 'shard';
+      if (x === q.x && y === q.y) {
+        const r = (27 + Math.sin(time / 210) * 4) * u;
+        this.g.lineStyle(8 * u, 0x17151d, 0.8).strokeCircle(x, y, r).lineStyle(4 * u, what === 'flask' ? 0xff9d3c : 0xffffff, 1).strokeCircle(x, y, r);
+        continue;
+      }
+      const a = Math.atan2(q.y - y, q.x - x);
+      this.g.fillStyle(0x17151d, 0.88).fillCircle(x, y, 19 * u).lineStyle(2.4 * u, what === 'flask' ? 0xff9d3c : 0xefe6d2, 1).strokeCircle(x, y, 19 * u);
+      this.g.fillStyle(what === 'flask' ? 0xff9d3c : 0xefe6d2, 1).fillTriangle(x + Math.cos(a) * 31 * u, y + Math.sin(a) * 31 * u, x + Math.cos(a + 0.45) * 21 * u, y + Math.sin(a + 0.45) * 21 * u, x + Math.cos(a - 0.45) * 21 * u, y + Math.sin(a - 0.45) * 21 * u);
+      this.icon(`want-${what}`, key, x, y + 7 * u, u * (key === 'plank' ? 0.5 : 0.7));
+    }
+  }
+
   private fakes = new Map<number, Phaser.GameObjects.Text>();
   private lurkers: { x: number; y: number; from: number; to: number; w: number }[] = [];
   private face: Phaser.GameObjects.Image | null = null;
@@ -164,6 +202,7 @@ export class HudScene extends Phaser.Scene {
         const a = s.actors.get(p.id)!;
         this.ring(s.toScreen(a.x, a.y - 24), 44 * s.cameras.main.zoom, Math.max(0.02, p.free), 0xffd46b);
       }
+    this.guide(time, W, H, u);
     this.eyes(time, W, H, u);
     this.hunted(time, W, H, u);
 

@@ -14,6 +14,7 @@ describe('light and fading', () => {
   });
   it('fades a keeper outside the light in about 8 seconds, and a moth later', () => {
     const g = game(['ember', 'moth']);
+    g.obstacles[0].solved = true;
     far(g, 0);
     far(g, 1);
     const at: number[] = [];
@@ -23,6 +24,20 @@ describe('light and fading', () => {
     });
     expect(at[0]).toBeCloseTo(FADE_SECONDS, 0);
     expect(at[1]).toBeGreaterThan(12);
+  });
+  it('is gentler until the first gate opens', () => {
+    const lasted = (solved: boolean) => {
+      const g = game();
+      g.obstacles[0].solved = solved;
+      far(g, 0);
+      run(g, 30, () => ({}), (s) => s.players[0].wisp);
+      return { t: g.t, fuel: g.lantern.fuel };
+    };
+    expect(lasted(false).t).toBeGreaterThan(lasted(true).t * 1.5);
+    const g = game();
+    g.nextShadow = g.nextHunt = 1;
+    run(g, 40, () => ({}));
+    expect(g.shadows).toHaveLength(0);
   });
   it('keeps everyone whole inside the light', () => {
     const g = game();
@@ -227,6 +242,7 @@ describe('Tallow', () => {
   });
   it('comes on his own in every run, but never to the finale or the lesson', () => {
     const g = game();
+    g.obstacles[0].solved = true;
     g.nextHunt = 1;
     run(g, 3, () => ({}));
     expect(hunter(g)).toBeDefined();
