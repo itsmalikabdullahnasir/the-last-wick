@@ -92,8 +92,14 @@ test('a phone player walks with a thumb and takes the lantern', async ({ browser
   await touch('touchStart', 90, 700);
   await touch('touchMove', 145, 700);
   await expect.poll(async () => (await view(p)).players[0].x).toBeGreaterThan(x0 + 60);
-  await touch('touchMove', 38, 700);
-  await expect.poll(async () => { const v = await view(p); return Math.abs(v.players[0].x - v.lx); }).toBeLessThan(40);
+  // Steer back like a thumb does: less push when close.
+  for (let i = 0; i < 80; i++) {
+    const v = await view(p);
+    const dx = v.lx - v.players[0].x;
+    if (Math.abs(dx) < 34) break;
+    await touch('touchMove', 90 + Math.sign(dx) * Math.min(52, 14 + Math.abs(dx) / 3), 700);
+    await p.waitForTimeout(60);
+  }
   await touch('touchEnd');
   await p.getByRole('button', { name: 'Take the lantern' }).tap();
   await expect.poll(async () => (await view(p)).holder).toBe(0);

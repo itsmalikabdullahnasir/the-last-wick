@@ -1,13 +1,32 @@
 /** Calls to the web app and the game server. */
 export const REALTIME = process.env.NEXT_PUBLIC_REALTIME_URL ?? 'http://127.0.0.1:8787';
 
+/** Some networks reset direct lines to the game server. Remember which way worked, for a few hours. */
+export type Route = 'direct' | 'relay';
+const ROUTE = 'lk.route.v1';
+export function savedRoute(): Route {
+  try {
+    return Number(localStorage.getItem(ROUTE) ?? 0) > Date.now() ? 'relay' : 'direct';
+  } catch {
+    return 'direct';
+  }
+}
+export function saveRoute(r: Route): void {
+  try {
+    if (r === 'relay') localStorage.setItem(ROUTE, String(Date.now() + 6 * 3600_000));
+    else localStorage.removeItem(ROUTE);
+  } catch {
+    // It will simply be found out again next time.
+  }
+}
+
 export async function createRoom(): Promise<string> {
-  const r = await fetch(`${REALTIME}/rooms`, { method: 'POST' });
+  const r = await fetch('/api/rooms', { method: 'POST' });
   if (!r.ok) throw new Error('create');
   return ((await r.json()) as { code: string }).code;
 }
 export async function roomInfo(code: string): Promise<{ players: number; running: boolean; full: boolean } | null> {
-  const r = await fetch(`${REALTIME}/rooms/${code}`);
+  const r = await fetch(`/api/rooms/${code}`);
   if (r.status === 404) return null;
   if (!r.ok) throw new Error('info');
   return r.json();

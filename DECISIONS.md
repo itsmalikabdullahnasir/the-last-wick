@@ -17,6 +17,7 @@
 | **Stateless signed guest passes** | No sign-up and no database write before a run ends. |
 | **Room codes use the plain typeface** | Blackletter X and J are hard to tell apart, and codes are read aloud. |
 | **Codes avoid I, L and O** | They are easily misread. |
+| **Relay as a fallback, not the main line** | On one tested network 23 of 24 direct browser connections were reset within 30 ms, well before Cloudflare could have answered. The relay fixes that, but a direct line is faster and uses no Vercel allowance. |
 | **Neon `dev` branch for local work** | Test runs never reach the public ledger. |
 | **Called The Last Wick** | The working title, Lantern Keepers, is already used by another game at `lantern-keepers.vercel.app`. The players are still keepers. |
 | **TypeScript 6** | The newest version that `typescript-eslint` supports. |

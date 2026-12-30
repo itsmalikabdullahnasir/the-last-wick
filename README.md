@@ -57,6 +57,8 @@ packages/shared  Game rules, level generator, bots, protocol, signatures. Used b
 
 **Reconnecting.** A seat is kept for 60 seconds. The lantern drops safely as soon as its holder disconnects. After a minute an echo (a bot) takes over so the others can finish, and the player can still come back. Empty rooms stop simulating at once and are deleted after a minute. Running games are saved at each obstacle and every 30 seconds, so a server restart does not end them.
 
+**Getting through blocked networks.** Some internet providers cut browser connections to `workers.dev`, because Cloudflare turns on Encrypted Client Hello there. The game tries the direct line first. If it does not open, it switches at once to a relay at `/api/relay/CODE`, a WebSocket function on our own address that passes messages along unread. Free relays last five minutes, so the browser quietly moves to a fresh one after four and a half. Creating and finding rooms always goes through our own address.
+
 **Database.** Neon is written once, at the end of a run. During play it is never touched.
 
 ## Deployment
@@ -81,6 +83,8 @@ Checked against the official docs on 30 December 2026. Nothing here needs a paid
 
 - Requests: 4 players x 10 messages x 900 s / 20 = 1,800 per 15-minute run, so about **55 four-player runs a day** at worst.
 - Time: a room uses 0.128 GB. 13,000 GB-s is about 28 hours of open rooms, or about **85 runs a day** at 20 minutes each, lobby included.
+
+Relayed players also use Vercel's memory allowance: 360 GB-hours a month is about 180 hours of relay time if nobody shares a function, and more when players do.
 
 So plan for roughly **55 to 85 matches a day**. The smaller number of the two always applies.
 

@@ -54,6 +54,47 @@ test('the lantern drops when its holder vanishes, and their place is kept', asyn
   await expect.poll(async () => (await view(b)).players.every((p) => p.connected)).toBe(true);
 });
 
+test('a network that blocks the game server still gets in, and the relay renews without a pause', async ({ browser, baseURL }) => {
+  // Only Vercel can hold the relay's socket, so this runs against a deployed site.
+  test.skip(baseURL!.includes('127.0.0.1'), 'needs a deployed site');
+  const pages = [];
+  for (let i = 0; i < 2; i++) {
+    const p = await (await browser.newContext({ viewport: { width: 800, height: 560 } })).newPage();
+    await p.addInitScript(() => {
+      const Real = window.WebSocket;
+      const urls: string[] = ((window as unknown as { __urls: string[] }).__urls = []);
+      window.WebSocket = Object.assign(function (u: string) {
+        urls.push(u);
+        return new Real(u.includes('workers.dev') ? 'wss://127.0.0.1:9' : u);
+      } as unknown as typeof WebSocket, { OPEN: 1, CONNECTING: 0, CLOSING: 2, CLOSED: 3 });
+      // Bring the four-and-a-half-minute renewal forward.
+      const wait = window.setTimeout.bind(window);
+      window.setTimeout = ((f: TimerHandler, ms?: number, ...a: unknown[]) => wait(f, ms === 270_000 ? 9000 : ms, ...a)) as typeof window.setTimeout;
+    });
+    pages.push(p);
+  }
+  const [a, b] = pages;
+  await a.goto('/');
+  await a.getByRole('button', { name: 'Create room' }).click();
+  await a.waitForURL(/\/r\/[A-Z]{5}/);
+  await b.goto(a.url());
+  await expect(a.getByRole('list', { name: 'Keepers here' }).getByRole('listitem')).toHaveCount(2);
+  for (const p of pages) await p.getByRole('button', { name: 'ready' }).click();
+  for (const p of pages) await p.waitForSelector('.game[data-ready=true]', { timeout: 60_000 });
+  const relays = () => a.evaluate(() => (window as unknown as { __urls: string[] }).__urls.filter((u) => u.includes('/api/relay/')).length);
+  let paused = false;
+  let last = (await view(a)).t;
+  for (let i = 0; i < 22; i++) {
+    await a.waitForTimeout(1000);
+    const t = (await view(a)).t;
+    if (t - last < 0.3 || (await a.locator('.notice').isVisible())) paused = true;
+    last = t;
+  }
+  expect(await relays()).toBeGreaterThanOrEqual(3);
+  expect(paused).toBe(false);
+  expect((await view(b)).players.every((p) => p.connected)).toBe(true);
+});
+
 test('a run can be lost, and says why', async ({ browser }) => {
   const pt = await party(browser, 2, 'Drowned Library');
   await setOut(pt);
