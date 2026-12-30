@@ -25,12 +25,12 @@ export async function POST(req: Request): Promise<Response> {
       ...[...people.values()].map((p) =>
         d
           .insert(profiles)
-          .values({ id: p.guest, name: p.name, runs: 1, wins: won, forest: add('forest'), library: add('library'), mountain: add('mountain'), memories: s.memories })
+          .values({ id: p.guest, name: p.name, runs: 1, wins: won, forest: add('forest'), library: add('library'), mountain: add('mountain'), carnival: add('carnival'), cellar: add('cellar'), memories: s.memories })
           .onConflictDoUpdate({
             target: profiles.id,
             set: {
               name: p.name, runs: sql`${profiles.runs} + 1`, wins: sql`${profiles.wins} + ${won}`, forest: sql`${profiles.forest} + ${add('forest')}`, library: sql`${profiles.library} + ${add('library')}`,
-              mountain: sql`${profiles.mountain} + ${add('mountain')}`, memories: sql`${profiles.memories} + ${s.memories}`, seenAt: sql`now()`,
+              mountain: sql`${profiles.mountain} + ${add('mountain')}`, carnival: sql`${profiles.carnival} + ${add('carnival')}`, cellar: sql`${profiles.cellar} + ${add('cellar')}`, memories: sql`${profiles.memories} + ${s.memories}`, seenAt: sql`now()`,
             },
           }),
       ),

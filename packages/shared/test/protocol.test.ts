@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  Bot, PROTOCOL_VERSION, ROLES, RateLimit, applySnapshot, cleanName, createGame, encodeSnapshot, packCmd, parseClient, signGuest, signText, skinsFor, step, stepBody, moveEnv, playerSpeed, unpackCmd, validCode, verifyGuest, verifyText, type Body, type Cmd,
+  Bot, PROTOCOL_VERSION, ROLES, RateLimit, applySnapshot, cleanName, createGame, encodeSnapshot, packCmd, parseClient, signGuest, signText, skinsFor, hatsFor, step, stepBody, moveEnv, playerSpeed, unpackCmd, validCode, verifyGuest, verifyText, type Body, type Cmd,
 } from '../src/index';
 import { game, still } from './helpers';
 
@@ -14,7 +14,7 @@ describe('messages from clients', () => {
     const bad = [
       '', 'x', 'null', '[]', '{}', '{"t":"nope"}', '{"t":"in"}', '{"t":"in","c":[]}', '{"t":"in","c":[[1,2,3]]}', '{"t":"in","c":[[1,"a",0,0,0]]}', '{"t":"in","c":[[-1,0,0,0,0]]}', '{"t":"in","c":[[1.5,0,0,0,0]]}',
       `{"t":"in","c":[${Array(20).fill('[1,0,0,0,0]').join()}]}`, '{"t":"role","role":"admin"}', '{"t":"region","region":"__proto__"}', '{"t":"ready","ready":"yes"}', '{"t":"ping","kind":"here","x":null,"y":1}', '{"t":"emote","e":"x"}',
-      '{"t":"hello","v":999,"token":"a","name":"b"}', '{"t":"name","name":"<>"}', '{"t":"skin","skin":"../x"}', 'x'.repeat(5000),
+      '{"t":"hello","v":999,"token":"a","name":"b"}', '{"t":"name","name":"<>"}', '{"t":"skin","skin":"../x"}', '{"t":"hat","hat":"A B"}', '{"t":"vote","i":3}', '{"t":"vote","i":"0"}', '{"t":"tallow","on":1}', 'x'.repeat(5000),
     ];
     for (const b of bad) expect(parseClient(b), b.slice(0, 60)).toBeNull();
     expect(parseClient(new ArrayBuffer(4))).toBeNull();
@@ -55,7 +55,7 @@ describe('snapshots', () => {
     const v = createGame('mountain', 1234, seats);
     const bots = seats.map((s) => new Bot(s.id));
     let rev = -1;
-    for (let i = 0; i < 20 * 70 && g.phase === 'play'; i++) {
+    for (let i = 0; i < 20 * 130 && g.phase === 'play'; i++) {
       const c = bots.map((b) => b.think(g));
       step(g, (p) => c[p.id]);
       applySnapshot(v, JSON.parse(JSON.stringify(encodeSnapshot(g, g.rev !== rev))));
@@ -70,10 +70,27 @@ describe('snapshots', () => {
     expect(v.obstacles.map((o) => o.solved)).toEqual(g.obstacles.map((o) => o.solved));
     expect(v.pickups.map((k) => k.taken)).toEqual(g.pickups.map((k) => k.taken));
     expect(v.lantern.fuel).toBeCloseTo(g.lantern.fuel, 0);
+    expect(v).toMatchObject({ flame: g.flame, boons: g.boons, bowls: g.bowls, memories: g.memories });
+    expect(v.shadows.map((q) => [q.kind, q.plan, q.mode])).toEqual(g.shadows.map((q) => [q.kind, q.plan, q.mode]));
   });
   it('stay small enough for a phone connection', () => {
     const g = game([...ROLES]);
-    expect(JSON.stringify(encodeSnapshot(g, false)).length).toBeLessThan(900);
+    expect(JSON.stringify(encodeSnapshot(g, false)).length).toBeLessThan(1000);
+  });
+});
+
+describe('a person as Tallow', () => {
+  it('travels to every client', () => {
+    const seats = ROLES.slice(0, 2).map((role, id) => ({ id, name: role, role, skin: 'plain' }));
+    const make = () => createGame('forest', 5, seats, undefined, { id: 3, name: 'Tam' });
+    const g = make();
+    const v = make();
+    g.t = 50;
+    for (let i = 0; i < 300; i++) step(g, (p) => ({ seq: i, mx: p.id === 3 ? -1 : 0, my: 0, aim: 0, btn: 0 }));
+    applySnapshot(v, JSON.parse(JSON.stringify(encodeSnapshot(g, true))));
+    expect(v.hunter!.x).toBeCloseTo(g.hunter!.x, 0);
+    expect(v.hunter!.seq).toBe(299);
+    expect(v.level.n).toBe(2);
   });
 });
 
@@ -102,7 +119,7 @@ describe('signatures', () => {
     expect(await verifyText('k', 'run:abc', '')).toBe(false);
   });
   it('protect guest passes from edits and from age', async () => {
-    const t = await signGuest('k', { id: 'g1', skins: ['plain'], exp: 1000 });
+    const t = await signGuest('k', { id: 'g1', skins: ['plain'], hats: ['none'], exp: 1000 });
     expect(await verifyGuest('k', t, 500)).toMatchObject({ id: 'g1' });
     expect(await verifyGuest('k', t, 2000)).toBeNull();
     const [, sig] = t.split('.');
@@ -110,8 +127,13 @@ describe('signatures', () => {
     expect(await verifyGuest('k', `${forged}.${sig}`, 500)).toBeNull();
     expect(await verifyGuest('k', 'rubbish', 500)).toBeNull();
   });
+  const zero = { forest: 0, library: 0, mountain: 0, carnival: 0, cellar: 0, memories: 0, runs: 0, wins: 0 };
+  it('earn hats by playing', () => {
+    expect(hatsFor(zero)).toEqual(['none']);
+    expect(hatsFor({ ...zero, runs: 3, wins: 1, cellar: 1 })).toEqual(['none', 'acorn', 'pot', 'crown', 'candle']);
+  });
   it('earn lantern glass by playing', () => {
-    expect(skinsFor({ forest: 0, library: 0, mountain: 0, memories: 0 })).toEqual(['plain']);
-    expect(skinsFor({ forest: 1, library: 2, mountain: 1, memories: 12 })).toEqual(['plain', 'fern', 'tide', 'frost', 'petal', 'dawn']);
+    expect(skinsFor({ ...zero })).toEqual(['plain']);
+    expect(skinsFor({ ...zero, forest: 1, library: 2, mountain: 1, memories: 12 })).toEqual(['plain', 'fern', 'tide', 'frost', 'petal', 'dawn']);
   });
 });

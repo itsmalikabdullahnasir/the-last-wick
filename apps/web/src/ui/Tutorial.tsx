@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { dist, type Cmd } from '@lantern/shared';
 import { LocalSource } from '@/game/local';
-import { savedName } from '@/lib/api';
+import { savedHat, savedName } from '@/lib/api';
 import { keyLabel } from '@/lib/settings';
 import { GameShell } from './GameShell';
 import { useSettings } from './SettingsPanel';
@@ -24,7 +24,7 @@ export function Tutorial() {
   const [round, setRound] = useState(0);
   const src = useMemo(() => {
     void round;
-    return new LocalSource('tutorial', 'forest', 7, [{ id: 0, name: savedName(), role: 'moth', skin: 'plain' }, { id: 1, name: 'Echo', role: 'warden', skin: 'plain', bot: true }]);
+    return new LocalSource('tutorial', 'forest', 7, [{ id: 0, name: savedName(), role: 'moth', skin: 'plain', hat: savedHat() }, { id: 1, name: 'Echo', role: 'warden', skin: 'plain', bot: true }]);
   }, [round]);
   const [step, setStep] = useState<Step>('walk');
   const [done, setDone] = useState(0);

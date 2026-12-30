@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { REGIONS, SKINS, type Region } from '@lantern/shared';
+import { HATS, REGIONS, SKINS, type Region } from '@lantern/shared';
 import { PALETTES, ROLE } from '@/art/palettes';
 import { beaconVista } from '@/art/vistas';
 import { guest, type Profile } from '@/lib/api';
 import type { Entry } from '@/lib/ledger';
+import { HatMark } from './Hat';
 import { InkBackdrop } from './InkBackdrop';
 import { InkLink, InkTitle, RoleMark, Sheet } from './Ink';
 
@@ -39,6 +40,8 @@ export function Ledger({ boards }: { boards: Record<Region, Entry[]> | null }) {
         </Sheet>
         {me && (
           <section className="mine">
+            <h2>Your hats</h2>
+            <ul>{HATS.slice(1).map((k) => <li key={k.id} data-have={me.hats.includes(k.id)}><HatMark id={k.id} have={me.hats.includes(k.id)} /><b>{k.name}</b><span>{me.hats.includes(k.id) ? 'Yours' : k.how}</span></li>)}</ul>
             <h2>Your lantern glass</h2>
             <ul>{SKINS.map((k) => <li key={k.id} data-have={me.skins.includes(k.id)}><i style={{ '--glass': k.color } as React.CSSProperties} /><b>{k.name}</b><span>{me.skins.includes(k.id) ? 'Yours' : k.how}</span></li>)}</ul>
           </section>

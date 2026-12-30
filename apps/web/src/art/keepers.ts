@@ -192,7 +192,8 @@ export function drawShadow(ctx: Ctx, kind: 'stalker' | 'snuffer', phase: number)
   }
 }
 
-export function drawBoss(ctx: Ctx, kind: 'stag' | 'eel' | 'moth', phase: number): void {
+export function drawBoss(ctx: Ctx, kind: 'stag' | 'eel' | 'moth' | 'master', phase: number): void {
+  if (kind === 'master') return ringmaster(ctx, phase);
   const w = Math.sin(phase * 6.28);
   const r = seeded(77);
   const D = '#0c0b14';
@@ -336,5 +337,124 @@ export function drawPuddle(ctx: Ctx): void {
     ctx.beginPath();
     ctx.ellipse(x, y, 2.6, 3.6, 0.2, 0, 6.283);
     ctx.fill();
+  }
+}
+
+/** The Ringmaster: a coat, a hat and gloves, with nobody inside. */
+function ringmaster(ctx: Ctx, phase: number): void {
+  const r = seeded(63);
+  const w = Math.sin(phase * 6.283);
+  const D = '#121019';
+  for (const s of [-1, 1]) ink(ctx, [[s * 13, 18], [s * 17 + w * 5 * s, 44], [s * 22 + w * 7 * s, 62]], 9, r, { color: D, taper: false });
+  shape(ctx, [[-30, -46], [-40, -8], [-52 - w * 4, 40], [-26, 30], [0, 42], [26, 30], [52 - w * 4, 40], [40, -8], [30, -46], [0, -52]], '#b8362f', r, { line: 4, shade: '#4f1414', blooms: 6 });
+  shape(ctx, [[-13, -46], [-15, 8], [0, 18], [15, 8], [13, -46]], '#f6e8c8', r, { line: 2.8 });
+  for (const y of [-30, -12, 4]) shape(ctx, blob(0, y, 4, 4, r, 0.05, 8), '#f2b233', r, { line: 1.5, blooms: 0 });
+  for (const s of [-1, 1]) {
+    const hx = s * (74 + w * 6);
+    const hy = -52 - w * 12 * s;
+    ink(ctx, [[s * 32, -34], [s * 56, -26], [hx, hy + 12]], 10, r, { color: '#8a2016', taper: false });
+    shape(ctx, blob(hx, hy, 13, 14, r, 0.08, 12), '#fbf5e6', r, { line: 2.6 });
+  }
+  // Only a grin where the face should be.
+  trace(ctx, blob(0, -70, 25, 23, r, 0.05, 16));
+  ctx.fillStyle = D;
+  ctx.fill();
+  ink(ctx, [[-15, -68], [-7, -58 + w], [0, -56 + w], [8, -58 + w], [16, -69]], 5, r, { color: '#fbf5e6' });
+  for (const s of [-1, 1]) ink(ctx, [[s * 5, -78], [s * 10, -82], [s * 15, -77]], 3.2, r, { color: '#ffc95e' });
+  shape(ctx, blob(0, -88, 40, 8, r, 0.03, 16), '#1f1c28', r, { line: 3 });
+  shape(ctx, poly([[-23, -90], [-27, -132], [27, -134], [23, -90]], r, 2), '#1f1c28', r, { line: 3.4, light: '#5a546a' });
+  ink(ctx, [[-24, -98], [0, -95], [24, -98]], 7, r, { color: '#d8442a', taper: false });
+}
+
+/** A false friend showing what is under the hood. `open` runs 0..1. */
+export function drawMaw(ctx: Ctx, open: number): void {
+  const r = seeded(29);
+  const k = open;
+  shape(ctx, [[-20, 0], [-22, -34], [-19 - k * 9, -62], [-9 - k * 13, -84 - k * 12], [-2 - k * 5, -62 + k * 16], [0, -46 + k * 14], [2 + k * 5, -62 + k * 16], [9 + k * 13, -84 - k * 12], [19 + k * 9, -62], [22, -34], [20, 0], [0, 5]], '#5c5a66', r, { line: 3, shade: '#1b1926', blooms: 4 });
+  trace(ctx, blob(0, -54, 8 + k * 13, 10 + k * 22, r, 0.1, 16));
+  ctx.fillStyle = '#0a0910';
+  ctx.fill();
+  const n = 7;
+  for (let i = 0; i < n; i++) for (const s of [-1, 1]) {
+    const a = ((i + 0.5) / n - 0.5) * 2.5;
+    const x = s * (8 + k * 12) * Math.cos(a);
+    const y = -54 + (10 + k * 20) * Math.sin(a);
+    ink(ctx, [[x, y], [x - s * (5 + k * 7), y + 1.5]], 3.4, r, { color: '#f5f0e4' });
+  }
+}
+/** The same, filling the page. */
+export function drawMawFace(ctx: Ctx): void {
+  const r = seeded(31);
+  shape(ctx, [[-120, 220], [-150, 40], [-140, -90], [-96, -210], [-40, -120], [0, -70], [40, -120], [96, -210], [140, -90], [150, 40], [120, 220], [0, 250]], '#57545f', r, { line: 12, shade: '#17151f', blooms: 8 });
+  trace(ctx, blob(0, 30, 96, 150, r, 0.05, 26));
+  ctx.fillStyle = '#08070d';
+  ctx.fill();
+  for (let i = 0; i < 11; i++) for (const s of [-1, 1]) {
+    const a = ((i + 0.5) / 11 - 0.5) * 2.7;
+    const x = s * 92 * Math.cos(a);
+    const y = 30 + 142 * Math.sin(a);
+    trace(ctx, [[x, y - 11], [x - s * (34 + (i % 3) * 9), y + 2], [x, y + 13]]);
+    ctx.fillStyle = '#f5f0e4';
+    ctx.fill();
+  }
+  for (const s of [-1, 1]) {
+    ctx.fillStyle = '#fff6d2';
+    ctx.beginPath();
+    ctx.arc(s * 104, -104, 9, 0, 6.283);
+    ctx.fill();
+  }
+}
+
+/** Where each role's hat sits, above the feet. */
+export const HAT_AT: Record<Role, number> = { ember: -76, weaver: -83, warden: -74, moth: -73 };
+/** Hats, drawn with the brim at (0,0). */
+export function drawHat(ctx: Ctx, id: string): void {
+  const r = seeded(id.length * 19 + id.charCodeAt(0));
+  if (id === 'acorn') {
+    shape(ctx, [[-17, 2], [-16, -8], [-6, -15], [6, -15], [16, -8], [17, 2], [0, 5]], '#8a5638', r, { line: 2.4 });
+    for (const x of [-9, 0, 9]) ink(ctx, [[x, -11], [x * 1.2, 1]], 1.3, r, { a: 0.6 });
+    ink(ctx, [[0, -14], [4, -23]], 3.4, r);
+  } else if (id === 'pot') {
+    shape(ctx, poly([[-17, 2], [-18, -16], [18, -17], [17, 2]], r, 1), '#8d97a3', r, { line: 2.6, light: '#e6edf2' });
+    ink(ctx, [[-21, 1], [0, 4], [21, 1]], 4, r, { taper: false });
+    ink(ctx, [[17, -10], [36, -13]], 5, r, { taper: false });
+  } else if (id === 'frog') {
+    shape(ctx, blob(0, -7, 13, 9, r, 0.04, 12), '#6bab46', r, { line: 2.2, light: '#d5e88a' });
+    for (const s of [-1, 1]) {
+      shape(ctx, blob(s * 6, -16, 4.6, 4.6, r, 0.03, 9), '#8fc85a', r, { line: 1.8, blooms: 0 });
+      ctx.fillStyle = INK;
+      ctx.beginPath();
+      ctx.arc(s * 6.4, -16, 1.9, 0, 6.283);
+      ctx.fill();
+    }
+    ink(ctx, [[-6, -6], [0, -3], [6, -6]], 1.8, r);
+  } else if (id === 'crown') {
+    shape(ctx, poly([[-16, 2], [-18, -16], [-9, -8], [0, -20], [9, -8], [18, -16], [16, 2]], r, 0.8), '#f2b233', r, { line: 2.4, light: '#fff0a8' });
+    for (const x of [-9, 0, 9]) shape(ctx, blob(x, -3, 2.4, 2.4, r, 0.05, 7), '#d8442a', r, { line: 1, blooms: 0 });
+  } else if (id === 'mushroom') {
+    shape(ctx, [[-22, 1], [-17, -13], [0, -20], [17, -13], [22, 1], [0, 5]], '#d9432f', r, { line: 2.6 });
+    for (const [x, y] of [[-9, -7], [3, -12], [11, -4]]) shape(ctx, blob(x, y, 3.4, 2.8, r, 0.1, 8), '#fff6de', r, { line: 0, blooms: 0 });
+  } else if (id === 'fish') {
+    shape(ctx, [[-19, -9], [-6, -19], [11, -16], [17, -9], [11, -2], [-6, 0]], '#36a3a0', r, { line: 2.4, light: '#d8f3e6' });
+    shape(ctx, [[-17, -9], [-29, -17], [-27, -2]], '#e8604c', r, { line: 2.2, blooms: 1 });
+    ctx.fillStyle = '#fff6d2';
+    ctx.beginPath();
+    ctx.arc(8, -11, 3.8, 0, 6.283);
+    ctx.fill();
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(8.6, -11, 1.8, 0, 6.283);
+    ctx.fill();
+    ink(ctx, [[14, -5], [11, -4]], 1.8, r);
+  } else if (id === 'icicle') {
+    for (const [x, h] of [[-13, 15], [-5, 23], [4, 27], [13, 17]] as const) shape(ctx, poly([[x - 5, 2], [x, -h], [x + 5, 2]], r, 0.6), '#a7d8ea', r, { line: 2.2, light: '#ffffff', shade: '#3d7ea8', blooms: 1 });
+  } else if (id === 'party') {
+    shape(ctx, poly([[-13, 2], [1, -34], [14, 1]], r, 0.8), '#36a3a0', r, { line: 2.4 });
+    for (const [x, y] of [[-4, -7], [5, -12], [0, -21]]) shape(ctx, blob(x, y, 3, 3, r, 0.05, 8), '#f2b233', r, { line: 0, blooms: 0 });
+    shape(ctx, blob(1, -35, 5.5, 5.5, r, 0.25, 10), '#d8442a', r, { line: 1.8, blooms: 0 });
+  } else if (id === 'candle') {
+    shape(ctx, poly([[-8, 2], [-8, -18], [8, -19], [8, 2]], r, 0.8), '#f3e8c6', r, { line: 2.3 });
+    ink(ctx, [[-6, -17], [-6, -8]], 3, r, { color: '#fffbe6', taper: false });
+    shape(ctx, [[-5, -21], [0, -38], [6, -21], [0, -17]], '#f7a92c', r, { line: 1.8, light: '#fff6d2', blooms: 0 });
   }
 }

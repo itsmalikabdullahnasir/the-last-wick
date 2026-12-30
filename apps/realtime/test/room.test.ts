@@ -4,7 +4,7 @@ import { PROTOCOL_VERSION, signGuest, type ServerMsg } from '@lantern/shared';
 import type { Env } from '../src/env';
 
 const ORIGIN = { Origin: 'http://game.test' };
-const pass = (id: string, skins = ['plain']) => signGuest('test-secret', { id, skins, exp: Date.now() + 1e6 });
+const pass = (id: string, skins = ['plain']) => signGuest('test-secret', { id, skins, hats: ['none', 'pot'], exp: Date.now() + 1e6 });
 const create = async () => ((await (await SELF.fetch('http://rt/rooms', { method: 'POST', headers: ORIGIN })).json()) as { code: string }).code;
 
 class Player {
@@ -95,6 +95,40 @@ describe('lobby', () => {
     const code = await create();
     const a = await join(code, 'a', { skin: 'dawn' });
     expect((await a.wait('welcome')).lobby.seats[0].skin).toBe('plain');
+  });
+});
+
+describe('hats and Tallow', () => {
+  it('wear only what was earned', async () => {
+    const code = await create();
+    const a = await join(code, 'a', { hat: 'crown' });
+    expect((await a.wait('welcome')).lobby.seats[0].hat).toBe('none');
+    a.send({ t: 'hat', hat: 'candle' });
+    a.send({ t: 'hat', hat: 'pot' });
+    expect((await a.wait('lobby', (m) => m.lobby.seats[0].hat !== 'none')).lobby.seats[0].hat).toBe('pot');
+  });
+  it('one friend can be Tallow, but two keepers are still needed', async () => {
+    const code = await create();
+    const a = await join(code, 'a');
+    const b = await join(code, 'b');
+    a.send({ t: 'tallow', on: true });
+    await b.wait('lobby', (m) => m.lobby.seats[0].tallow);
+    b.send({ t: 'tallow', on: true });
+    for (const p of [a, b]) p.send({ t: 'ready', ready: true });
+    await a.wait('lobby', (m) => m.lobby.seats.every((s) => s.ready));
+    expect(a.inbox.some((m) => m.t === 'lobby' && m.lobby.countdown !== null)).toBe(false);
+    const c = await join(code, 'c');
+    expect((await c.wait('welcome')).lobby.seats.map((s) => s.tallow)).toEqual([true, false, false]);
+    c.send({ t: 'ready', ready: true });
+    const start = await a.wait('start');
+    expect(start.hunter).toMatchObject({ id: a.you });
+    expect(start.seats.map((s) => s.id)).toEqual([b.you, c.you]);
+    const from = (await a.wait('s')).d.hu![0];
+    for (let i = 1; i <= 14; i++) {
+      a.send({ t: 'in', c: [[i, -100, 0, 0, 0]] });
+      await new Promise((r) => setTimeout(r, 45));
+    }
+    expect((await a.wait('s', (m) => (m.d.hu?.[5] ?? 0) >= 12)).d.hu![0]).toBeLessThan(from - 40);
   });
 });
 

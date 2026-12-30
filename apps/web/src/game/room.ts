@@ -2,7 +2,7 @@ import {
   PROTOCOL_VERSION, applySnapshot, createGame, packCmd, type Cmd, type Emote, type ErrorCode, type GameEvent, type GameView, type LobbyInfo,
   type PingKind, type Region, type Role, type ServerMsg,
 } from '@lantern/shared';
-import { REALTIME, guest, saveRoute, savedName, savedRoute, savedSkin, type Route } from '@/lib/api';
+import { REALTIME, guest, saveRoute, savedHat, savedName, savedRoute, savedSkin, type Route } from '@/lib/api';
 
 /** What the Phaser scene needs, whether the world runs on the server or in this tab. */
 export interface Source {
@@ -17,6 +17,8 @@ export interface Source {
   tick(cmd: Cmd): boolean;
   ping(kind: PingKind, x: number, y: number): void;
   emote(e: Emote): void;
+  /** Chooses one of three gifts at a campfire. */
+  vote(option: number): void;
 }
 
 export type Status = 'connecting' | 'lobby' | 'playing' | 'over' | 'lost' | 'refused';
@@ -96,7 +98,7 @@ export class RoomClient implements Source {
     ws.onopen = () => {
       if (ws === this.ws) this.opened = true;
       const [rk, soft] = this.key();
-      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token, name: savedName(), rk, soft, skin: savedSkin() }));
+      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token, name: savedName(), rk, soft, skin: savedSkin(), hat: savedHat() }));
       if (ws !== this.ws) return;
       window.clearInterval(this.beat);
       this.beat = window.setInterval(() => {
@@ -238,7 +240,7 @@ export class RoomClient implements Source {
         this.set({ lobby: m.lobby, ...(this.state.status === 'over' && m.lobby.phase === 'lobby' && this.wantLobby ? { status: 'lobby', over: null } : {}) });
         break;
       case 'start': {
-        const { level, ...rest } = createGame(m.region, m.seed, m.seats);
+        const { level, ...rest } = createGame(m.region, m.seed, m.seats, undefined, m.hunter);
         const fresh = !this.view || this.view.level.seed !== m.seed || this.view.level.region !== m.region;
         this.view = { ...rest, level };
         this.batch = [];
@@ -301,6 +303,15 @@ export class RoomClient implements Source {
   }
   emote(e: Emote): void {
     this.send({ t: 'emote', e });
+  }
+  vote(i: number): void {
+    this.send({ t: 'vote', i });
+  }
+  hat(hat: string): void {
+    this.send({ t: 'hat', hat });
+  }
+  tallow(on: boolean): void {
+    this.send({ t: 'tallow', on });
   }
   role(role: Role): void {
     this.send({ t: 'role', role });

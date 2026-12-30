@@ -49,7 +49,7 @@ test('the ledger opens', async ({ page }) => {
   const errors = watch(page);
   await page.goto('/ledger');
   await expect(page.getByRole('heading', { name: 'The ledger' })).toBeVisible();
-  await page.getByRole('button', { name: 'Glass Mountain' }).click();
+  for (const r of ['Glass Mountain', 'Hushed Carnival', 'Wax Cellar']) await page.getByRole('button', { name: r }).click();
   await expect(page.getByText(process.env.CI ? /ledger cannot be opened|Nobody has relit/ : /Nobody has relit|with \d+ memor/).first()).toBeVisible();
   clean(errors);
 });
@@ -162,7 +162,8 @@ test('the journal tells the story and names the monsters', async ({ page }) => {
   await page.getByRole('link', { name: 'The story and its monsters' }).click();
   await expect(page.getByRole('heading', { name: 'Tallow, the Unlit' })).toBeVisible();
   await expect(page.getByText('A child\'s drawing')).toBeVisible();
-  await expect(page.getByText('Not found yet')).toHaveCount(20);
+  await expect(page.getByText('Not found yet')).toHaveCount(34);
+  await expect(page.getByRole('heading', { name: 'The frog' })).toBeVisible();
   clean(errors);
 });
 

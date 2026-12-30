@@ -3,12 +3,14 @@ import { getSettings, onSettings } from '@/lib/settings';
 
 type Fx =
   | 'step' | 'throw' | 'catch' | 'pickup' | 'drop' | 'feed' | 'refuse' | 'wisp' | 'revive' | 'solved' | 'banish' | 'lunge' | 'snuff' | 'plank' | 'memory' | 'grab' | 'flask'
-  | 'ember' | 'weaver' | 'warden' | 'moth' | 'bosswake' | 'bosshit' | 'bossdaze' | 'bossdown' | 'bosscharge' | 'drift' | 'ping' | 'emote' | 'won' | 'lost' | 'bell' | 'ui' | 'hush' | 'heart' | 'whisper' | 'taken' | 'grabbed' | 'freed' | 'perfect' | 'sent' | 'thud';
+  | 'ember' | 'weaver' | 'warden' | 'moth' | 'bosswake' | 'bosshit' | 'bossdaze' | 'bossdown' | 'bosscharge' | 'drift' | 'ping' | 'emote' | 'won' | 'lost' | 'bell' | 'ui' | 'hush' | 'heart' | 'whisper' | 'taken' | 'grabbed' | 'freed' | 'perfect' | 'sent' | 'thud' | 'chase' | 'escaped' | 'dragged' | 'unmask' | 'flash' | 'strike' | 'blackout' | 'croak' | 'breath' | 'boon' | 'press' | 'wrong' | 'chime' | 'haunt' | 'flame' | 'shout' | 'slip';
 
 const MOOD: Record<Region | 'menu', { root: number; scale: number[]; bpm: number; pad: OscillatorType; pluck: OscillatorType; dark: number }> = {
   menu: { root: 50, scale: [0, 3, 5, 7, 10], bpm: 58, pad: 'triangle', pluck: 'sine', dark: 900 },
   forest: { root: 45, scale: [0, 2, 3, 7, 9], bpm: 70, pad: 'triangle', pluck: 'triangle', dark: 1100 },
   library: { root: 43, scale: [0, 2, 3, 5, 7, 10], bpm: 54, pad: 'sine', pluck: 'sine', dark: 700 },
+  carnival: { root: 46, scale: [0, 2, 4, 6, 7, 11], bpm: 84, pad: 'triangle', pluck: 'square', dark: 1300 },
+  cellar: { root: 41, scale: [0, 1, 3, 7, 8], bpm: 48, pad: 'sine', pluck: 'triangle', dark: 620 },
   mountain: { root: 48, scale: [0, 2, 4, 7, 11], bpm: 62, pad: 'sawtooth', pluck: 'sine', dark: 1500 },
 };
 const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
@@ -244,6 +246,30 @@ export class Sound {
       case 'freed': return chime([64, 71, 76], 0.05, 0.15, 0.7);
       case 'perfect': return chime([84, 88, 91, 96], 0.04, 0.13, 0.9);
       case 'sent': this.hiss(t, 1.6, 0.24 * v, 400, { to: 3400, attack: 0.5 }); return chime([52, 57, 64, 69, 76], 0.1, 0.15, 2);
+      case 'chase':
+        for (const f of [98, 104, 147]) this.tone(f, t, 2.2, 0.24 * v, { type: 'sawtooth', to: f * 1.5, cut: 1500, attack: 0.5 });
+        return this.hiss(t, 2, 0.3 * v, 300, { to: 3200, attack: 1.4 });
+      case 'escaped': this.tone(70, t, 0.7, 0.6 * v, { to: 32 }); this.hiss(t, 0.5, 0.45 * v, 900, { to: 120 }); return [57, 64, 69, 73].forEach((n, i) => this.tone(hz(n), t + 0.6 + i * 0.1, 1.6, 0.14 * v, { type: 'triangle' }));
+      case 'dragged': {
+        const soft = getSettings().scares === 'gentle' ? 0.4 : 1;
+        this.hiss(t, 1.6, 0.36 * v * soft, 420, { to: 1500, q: 0.7, attack: 0.05 });
+        for (const f of [311, 330, 466]) this.tone(f, t, 1.1, 0.12 * v * soft, { type: 'sawtooth', to: f * 0.6, cut: 2200 });
+        return;
+      }
+      case 'unmask': this.hiss(t, 0.5, 0.34 * v, 700, { to: 3600, attack: 0.3 }); return this.tone(150, t, 0.5, 0.2 * v, { type: 'sawtooth', to: 420, cut: 1300 });
+      case 'flash': this.hiss(t, 0.9, 0.45 * v, 5200, { to: 700, q: 0.5 }); return chime([76, 81, 88, 93], 0.02, 0.16, 1.4);
+      case 'strike': this.tone(520, t, 0.22, 0.24 * v, { to: 140, pan }); return this.hiss(t, 0.3, 0.32 * v, 3200, { to: 500 });
+      case 'blackout': this.hiss(t, 0.35, 0.34 * v, 1700, { to: 160 }); return this.tone(48, t + 0.1, 1.2, 0.34 * v, { to: 40 });
+      case 'croak': for (const o of [0, 0.26]) this.tone(190, t + o, 0.16, 0.24 * v, { type: 'square', to: 120, cut: 760 }); return;
+      case 'breath': this.hiss(t, 0.9, 0.06 * v, 900, { to: 500, q: 1.6, attack: 0.4 }); return this.hiss(t + 1, 1.1, 0.05 * v, 520, { to: 340, q: 1.6, attack: 0.3 });
+      case 'boon': return chime([60, 64, 67, 72, 79], 0.09, 0.15, 1.8);
+      case 'press': return chime([69 + Math.floor(Math.random() * 3) * 2], 0, 0.2, 0.8);
+      case 'wrong': this.tone(138, t, 0.35, 0.24 * v, { type: 'square', to: 92, cut: 700 }); return this.tone(146, t, 0.35, 0.2 * v, { type: 'square', to: 97, cut: 700 });
+      case 'chime': return chime([69, 76, 81], 0.03, 0.17, 1.9);
+      case 'haunt': return [0, 1, 2].forEach((i) => this.tone(hz(74 + i * 3), t + i * 0.07, 0.6, 0.11 * v, { to: hz(79 + i * 3), pan }));
+      case 'flame': this.hiss(t, 0.7, 0.24 * v, 600, { to: 3000, attack: 0.08 }); return chime([62, 69, 74, 81], 0.06, 0.12, 1.2);
+      case 'shout': return chime([88, 88, 91], 0.09, 0.2, 0.3);
+      case 'slip': return chime([72, 67, 74, 79], 0.05, 0.13, 0.6);
       case 'thud': this.tone(120, t, 0.16, 0.32 * v, { to: 58, pan }); return this.hiss(t, 0.12, 0.16 * v, 700, { to: 240 });
       case 'ui': return this.hiss(t, 0.08, 0.1, 2200, { to: 900 });
     }

@@ -10,17 +10,24 @@ A co-op browser game for 2 to 4 players. The world is living grey ink; the team 
 | --- | --- |
 | ![Ink Forest](docs/forest.jpg) | ![Hauling a bridge together in the Drowned Library](docs/library.jpg) |
 | ![Tallow stands still while somebody faces him](docs/tallow.jpg) | ![A throw aimed at a friend](docs/throw.jpg) |
+| ![Tallow drags a keeper away during the chase](docs/chase.jpg) | ![Only the keeper at the tablet can read the signs](docs/stones.jpg) |
+| ![Choosing a gift at the fire](docs/gifts.jpg) | ![The last meeting in the Wax Cellar](docs/cellar.jpg) |
 | ![The Unlit Moth on the Glass Mountain](docs/mountain.jpg) | ![The lobby when everyone is ready](docs/lobby.jpg) |
 
 - One lantern. Whoever holds it is slow and cannot gather, but can focus a beam. Pass it, throw it, set it down.
 - Outside the light you fade in about 8 seconds and become a wisp. Friends bring you back by carrying the light to where you fell.
 - **Tallow**, the first keeper, hunts you. He only moves when nobody is looking at him, so somebody always has to.
+- Sometimes he walks behind one keeper, and only the others can see him: shout. Once a night he runs, looking no longer helps, and everybody has to run too. Whoever he grabs is dragged off, and can be pulled back.
+- **Be Tallow:** with three or four players, one friend can play him.
 - False friends wear your teammates' shapes but stay grey in the light. Hands wait in dark puddles. If you are caught, a friend pulls you free.
-- Throw the lantern well: catches between friends build warmth, and a catch timed to the moment steadies the flame.
-- Every run draws its own omen, and 21 hidden memories tell what happened to Tallow. Read them in the journal.
-- Seven obstacles per run, drawn from five kinds, and none can be solved by one keeper alone. Then a boss.
-- Three regions: Ink Forest, Drowned Library, Glass Mountain. Layouts change with every run.
+- Throw the lantern well: catches between friends build warmth, and a catch timed to the moment steadies the flame. A catch gives a burst of speed, and a thrown lantern goes straight through monsters.
+- The holder can spend fuel on a flash that stuns everything near and frees whoever is held. The flame itself is alive: it shivers near Tallow, leans toward secrets and cheers catches.
+- Three times a run the team votes on a gift at a campfire. Side rooms hold more gifts and coloured flames.
+- Every run draws its own omen, and 35 hidden memories tell what happened to Tallow. Read them in the journal.
+- Eight stretches per run, drawn from nine kinds, and none can be solved by one keeper alone. Then a boss.
+- Five regions: Ink Forest, Drowned Library, Glass Mountain, Hushed Carnival, Wax Cellar. Layouts change with every run.
 - Four roles: Ember, Weaver, Warden, Moth. Missing roles are made up for in teams of 2 and 3.
+- Nine hats and five kinds of lantern glass to earn. They change nothing but how you look.
 - Learn in the 80-second lesson, or practise alone with bot echoes.
 
 ## Setup
@@ -42,7 +49,8 @@ Open http://127.0.0.1:3100 in two windows. Add `?lag=150` to a room address to f
 | `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` | The checks CI runs |
 | `pnpm e2e` | Playwright: rooms, joining, dropping, reconnecting, full runs |
 | `pnpm sim 14 forest -v` | Plays full bot runs offline to check balance |
-| `pnpm exec tsx scripts/bots.ts --web URL --rt URL --n 3 --region library` | Bots play a real run over the network. Add `--lose` or `--drop` |
+| `pnpm exec tsx scripts/bots.ts --web URL --rt URL --n 3 --region library` | Bots play a real run over the network. Add `--lose`, `--drop` or `--hunt` (the last bot plays Tallow) |
+| `node scripts/stage.mjs OUT "Wax Cellar" boss,follow` | Sets up single situations in a practice run and photographs them |
 
 ## Architecture
 

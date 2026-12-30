@@ -9,6 +9,8 @@ export const profiles = pgTable('profiles', {
   forest: integer('forest').notNull().default(0),
   library: integer('library').notNull().default(0),
   mountain: integer('mountain').notNull().default(0),
+  carnival: integer('carnival').notNull().default(0),
+  cellar: integer('cellar').notNull().default(0),
   memories: integer('memories').notNull().default(0),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   seenAt: timestamp('seen_at', { withTimezone: true }).notNull().defaultNow(),

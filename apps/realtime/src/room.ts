@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
-  Bot, DT, MAX_PLAYERS, MIN_PLAYERS, RECONNECT_SECONDS, ROLES, RateLimit, clamp, createGame, encodeSnapshot, generateLevel, parseClient,
+  Bot, DT, MAX_PLAYERS, PROTOCOL_VERSION, castVote, MIN_PLAYERS, RECONNECT_SECONDS, ROLES, RateLimit, clamp, createGame, encodeSnapshot, generateLevel, parseClient,
   reviveGame, serializeGame, signText, step, summarize, verifyGuest,
   type ClientMsg, type Cmd, type ErrorCode, type GameState, type LobbyInfo, type Region, type Role, type RunReport, type SaveState, type ServerMsg,
 } from '@lantern/shared';
@@ -14,11 +14,15 @@ interface Seat {
   role: Role;
   skin: string;
   skins: string[];
+  hat: string;
+  hats: string[];
+  /** Wants to play Tallow. At most one seat at a time. */
+  tallow: boolean;
   ready: boolean;
   /** When the seat lost its connection, or 0 while connected. */
   leftAt: number;
 }
-interface Saved { code: string; region: Region; phase: 'lobby' | 'play' | 'over'; seats: Seat[]; over?: ServerMsg }
+interface Saved { code: string; region: Region; phase: 'lobby' | 'play' | 'over'; seats: Seat[]; over?: ServerMsg; version?: number }
 interface Link { seat: number }
 interface Feed { queue: Cmd[]; last: Cmd | null; starve: number }
 
@@ -48,6 +52,14 @@ export class Room extends DurableObject<Env> {
     void ctx.blockConcurrencyWhile(async () => {
       this.room = (await ctx.storage.get<Saved>('room')) ?? null;
       const saved = await ctx.storage.get<string>('game');
+      if (this.room && this.room.version !== PROTOCOL_VERSION) {
+        // Saved by an older version of the rules: the people keep their places, the run starts over.
+        this.room.version = PROTOCOL_VERSION;
+        this.room.phase = 'lobby';
+        delete this.room.over;
+        for (const s of this.room.seats) Object.assign(s, { hat: s.hat ?? 'none', hats: s.hats ?? ['none'], tallow: false, ready: false });
+        await ctx.storage.delete('game');
+      }
       if (this.room?.phase === 'play') {
         if (saved) this.game = reviveGame(saved, generateLevel);
         else this.room.phase = 'lobby';
@@ -60,7 +72,7 @@ export class Room extends DurableObject<Env> {
 
   async open(code: string): Promise<boolean> {
     if (this.room) return false;
-    this.room = { code, region: 'forest', phase: 'lobby', seats: [] };
+    this.room = { code, region: 'forest', phase: 'lobby', seats: [], version: PROTOCOL_VERSION };
     await this.persist();
     await this.ctx.storage.setAlarm(Date.now() + 120_000);
     return true;
@@ -139,6 +151,7 @@ export class Room extends DurableObject<Env> {
         p.idle = 0;
         this.bots.delete(seat.id);
       }
+      if (this.game?.hunter?.id === seat.id) this.game.hunter.connected = true;
     } else {
       if (room.phase === 'play') return this.refuse(ws, 'running');
       if (room.seats.length >= MAX_PLAYERS) return this.refuse(ws, 'full');
@@ -146,7 +159,8 @@ export class Room extends DurableObject<Env> {
       const taken = room.seats.map((s) => s.role);
       seat = {
         id, guest: claims.id, rk: hex(16), name: this.freeName(msg.name || `Keeper ${id + 1}`, id), role: ROLES.find((r) => !taken.includes(r))!,
-        skin: claims.skins.includes(msg.skin) ? msg.skin : 'plain', skins: claims.skins, ready: false, leftAt: 0,
+        skin: claims.skins.includes(msg.skin) ? msg.skin : 'plain', skins: claims.skins,
+        hat: claims.hats.includes(msg.hat) ? msg.hat : 'none', hats: claims.hats, tallow: false, ready: false, leftAt: 0,
       };
       room.seats.push(seat);
     }
@@ -177,6 +191,17 @@ export class Room extends DurableObject<Env> {
         if (room.phase !== 'lobby' || !seat.skins.includes(msg.skin)) return;
         seat.skin = msg.skin;
         break;
+      case 'hat':
+        if (room.phase !== 'lobby' || !seat.hats.includes(msg.hat)) return;
+        seat.hat = msg.hat;
+        break;
+      case 'tallow':
+        if (room.phase !== 'lobby' || seat.ready || (msg.on && room.seats.some((s) => s.tallow && s !== seat))) return;
+        seat.tallow = msg.on;
+        break;
+      case 'vote':
+        if (this.game) castVote(this.game, seat.id, msg.i);
+        return;
       case 'region':
         if (room.phase === 'lobby' && this.host() === seat.id && this.countdown === null) room.region = msg.region;
         else return;
@@ -239,6 +264,7 @@ export class Room extends DurableObject<Env> {
     seat.ready = false;
     const p = this.game?.players.find((q) => q.id === seat.id);
     if (p && !p.bot) p.connected = false;
+    if (this.game?.hunter?.id === seat.id) this.game.hunter.connected = false;
     if (room.seats.every((s) => s.leftAt)) {
       this.stop();
       if (this.game && room.phase === 'play') await this.ctx.storage.put('game', serializeGame(this.game));
@@ -289,14 +315,14 @@ export class Room extends DurableObject<Env> {
     const host = this.host();
     return {
       code: this.room!.code, phase: this.room!.phase, region: this.room!.region, countdown: this.countdown,
-      seats: this.room!.seats.map((s) => ({ id: s.id, name: s.name, role: s.role, ready: s.ready, connected: !s.leftAt, skin: s.skin, host: s.id === host })),
+      seats: this.room!.seats.map((s) => ({ id: s.id, name: s.name, role: s.role, ready: s.ready, connected: !s.leftAt, skin: s.skin, hat: s.hat, tallow: s.tallow, host: s.id === host })),
     };
   }
   private lobbyChanged(): void {
     const room = this.room;
     if (!room) return;
     const here = room.seats.filter((s) => !s.leftAt);
-    const go = room.phase === 'lobby' && here.length >= MIN_PLAYERS && here.length === room.seats.length && here.every((s) => s.ready);
+    const go = room.phase === 'lobby' && here.filter((s) => !s.tallow).length >= MIN_PLAYERS && here.length === room.seats.length && here.every((s) => s.ready);
     if (go && !this.count) {
       this.countdown = 3;
       this.count = setInterval(() => {
@@ -318,15 +344,18 @@ export class Room extends DurableObject<Env> {
   /* ---------- play ---------- */
 
   private startMsg(g: GameState): ServerMsg {
-    return { t: 'start', region: g.region, seed: g.seed, n: g.level.n, seats: g.players.map((p) => ({ id: p.id, name: p.name, role: p.role, skin: p.skin })) };
+    return { t: 'start', region: g.region, seed: g.seed, n: g.level.n, seats: g.players.map((p) => ({ id: p.id, name: p.name, role: p.role, skin: p.skin, hat: p.hat })), hunter: g.hunter ? { id: g.hunter.id, name: g.hunter.name } : null };
   }
 
   private async begin(): Promise<void> {
     const room = this.room;
-    if (!room || room.phase !== 'lobby' || room.seats.length < MIN_PLAYERS) return;
+    if (!room || room.phase !== 'lobby') return;
+    const keepers = room.seats.filter((s) => !s.tallow);
+    const evil = room.seats.find((s) => s.tallow);
+    if (keepers.length < MIN_PLAYERS) return;
     room.phase = 'play';
     const seed = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
-    this.game = createGame(room.region, seed, room.seats.map((s) => ({ id: s.id, name: s.name, role: s.role, skin: s.skin })));
+    this.game = createGame(room.region, seed, keepers.map((s) => ({ id: s.id, name: s.name, role: s.role, skin: s.skin, hat: s.hat })), undefined, evil ? { id: evil.id, name: evil.name } : null);
     this.bots.clear();
     this.solved = 0;
     for (const s of room.seats) this.feeds.set(s.id, { queue: [], last: null, starve: 0 });
@@ -390,11 +419,16 @@ export class Room extends DurableObject<Env> {
           p.bot = true;
           p.connected = true;
           this.bots.set(s.id, new Bot(s.id));
+        } else if (g.hunter?.id === s.id) {
+          // A Tallow who does not come back is played by the dark itself again.
+          g.hunter = null;
+          g.shadows = g.shadows.filter((q) => q.plan !== 'human');
+          g.nextHunt = g.t + 20;
         }
       }
     }
     const cmds = new Map<number, Cmd | null>();
-    for (const p of g.players) {
+    for (const p of g.hunter ? [...g.players, g.hunter] : g.players) {
       const bot = this.bots.get(p.id);
       if (bot) {
         const c = bot.think(g);
@@ -429,8 +463,9 @@ export class Room extends DurableObject<Env> {
         return { guest: s.guest, name: s.name, role: p.role, skin: p.skin, memories: g.memories, revives: p.stats.revives };
       }),
     };
-    const save = await this.save(report);
-    room.over = { t: 'over', result, why: g.loss, runId, save, players: g.players.map((p) => ({ id: p.id, name: p.name, role: p.role, skin: p.skin, stats: p.stats })) };
+    // A night with a friend as Tallow is played for fun, not for the ledger.
+    const save = g.hunter || room.seats.some((s) => s.tallow) ? 'off' : await this.save(report);
+    room.over = { t: 'over', result, why: g.loss, runId, save, players: g.players.map((p) => ({ id: p.id, name: p.name, role: p.role, skin: p.skin, hat: p.hat, stats: p.stats })), hunter: g.hunter ? { id: g.hunter.id, name: g.hunter.name, caught: g.hunter.caught } : null };
     await this.persist();
     await this.ctx.storage.delete('game');
     this.broadcast(room.over);

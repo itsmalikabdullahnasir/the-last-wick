@@ -13,11 +13,13 @@ export class Controls {
   blocked = false;
   holder = false;
   onWheel: ((open: boolean) => void) | null = null;
+  onShout: (() => void) | null = null;
   onDevice: ((d: Device) => void) | null = null;
   private down = new Set<string>();
   private latch = 0;
   private mouseBtn = 0;
   private padWheel = false;
+  private padShout = false;
   private off: (() => void)[] = [];
 
   constructor(private el: HTMLElement) {
@@ -33,6 +35,7 @@ export class Controls {
       this.use('keys');
       this.down.add(e.code);
       if (a === 'wheel') this.onWheel?.(true);
+      if (a === 'shout') this.onShout?.();
       this.latch |= this.bit(a);
     });
     on(window, 'keyup', (e) => {
@@ -77,7 +80,7 @@ export class Controls {
     return ({ ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as Record<string, Action>)[code] ?? null;
   }
   private bit(a: Action): number {
-    return { act: BTN.ACT, ability: BTN.ABILITY, throw: BTN.THROW, drop: BTN.DROP, beam: BTN.BEAM, up: 0, down: 0, left: 0, right: 0, wheel: 0 }[a];
+    return { act: BTN.ACT, ability: BTN.ABILITY, throw: BTN.THROW, drop: BTN.DROP, beam: BTN.BEAM, up: 0, down: 0, left: 0, right: 0, wheel: 0, shout: 0 }[a];
   }
 
   /** `toAim` turns the mouse position into an angle from the keeper. */
@@ -117,6 +120,8 @@ export class Controls {
         if (b(1)) btn |= BTN.THROW;
         if (b(3)) btn |= BTN.DROP;
         if (b(7) || b(6)) btn |= BTN.BEAM;
+        if (b(5) && !this.padShout) this.onShout?.();
+        this.padShout = b(5);
         if (b(4) !== this.padWheel) {
           this.padWheel = b(4);
           this.onWheel?.(this.padWheel);

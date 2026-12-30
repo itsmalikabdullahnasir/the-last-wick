@@ -73,6 +73,11 @@ export function paintSheet(lv: Level, index: number): HTMLCanvasElement {
   // Region terrain.
   paintAll((v) => v === T.SHALLOW, 0.98, () => mix(pal.water, '#ffffff', 0.25), 0.55, 21);
   paintAll((v) => v === T.SHALLOW, 0.76, (rn) => mix(pal.water, rn() < 0.5 ? '#0e3f57' : '#8fe0d8', rn() * 0.3), 0.85, 22);
+  // Carnival boards that move, and cold wax.
+  paintAll((v) => v === T.BELT, 0.98, () => '#8a4a35', 0.55, 41);
+  paintAll((v) => v === T.BELT, 0.8, (rn) => mix('#d9845a', '#e9b06a', rn()), 0.95, 42);
+  paintAll((v) => v === T.WAX, 1.0, () => '#8f7a58', 0.5, 51);
+  paintAll((v) => v === T.WAX, 0.82, (rn) => mix('#f6edd0', '#e4d3a2', rn()), 0.95, 52);
   paintAll((v) => v === T.ICE, 1.0, () => '#7fb9d6', 0.5, 31);
   paintAll((v) => v === T.ICE, 0.8, (rn) => mix('#d8f1f7', '#a7d8ea', rn()), 0.92, 32);
   each((c, r, k) => {
@@ -85,6 +90,11 @@ export function paintSheet(lv: Level, index: number): HTMLCanvasElement {
       ink(ctx, [[x - w, y], [x - w * 0.3, y - 2.5], [x + w * 0.4, y + 1], [x + w, y - 1]], 1.1, rn, { color: '#f3fffb', a: 0.8 });
     } else if (v === T.ICE && rn() < 0.4) {
       ink(ctx, [[x - 8, y - 5], [x, y + rn() * 4], [x + 9, y - 2 + rn() * 6]], 0.9, rn, { color: '#4f94ad', a: 0.8 });
+    } else if (v === T.BELT) {
+      ink(ctx, [[x - 13, (r + 0.5) * t - 7], [x + 13, (r + 0.5) * t - 7]], 1.2, rn, { a: 0.55 });
+      ink(ctx, [[x - 13, (r + 0.5) * t + 7], [x + 13, (r + 0.5) * t + 7]], 1.2, rn, { a: 0.55 });
+    } else if (v === T.WAX && rn() < 0.5) {
+      ink(ctx, [[x - 6, y - 3], [x - 1, y + 4], [x + 6, y + 1]], 2.2, rn, { color: '#fffbe6', a: 0.9 });
     } else if (v === T.FLOOR && rn() < 0.22) {
       const w = 3 + rn() * 5;
       ink(ctx, [[x - w * 0.5, y], [x - w * 0.3, y - w * 0.9]], 1.2, rn, { a: 0.34 });

@@ -1,6 +1,6 @@
 import type { Region, Role } from '@lantern/shared';
 import { INK, blob, canvas, dots, ink, mix, poly, rgba, seeded, shape, trace, type Ctx, type P, type Rnd } from './brush';
-import { drawKeeper, drawLantern } from './keepers';
+import { HAT_AT, drawHat, drawKeeper, drawLantern, drawTallow } from './keepers';
 import { PALETTES } from './palettes';
 import { FLOOR_PROPS, WALL_PROPS, drawBeacon, drawBlaze, tree } from './props';
 
@@ -155,7 +155,7 @@ export function landingVista(w: number, h: number, dpr: number): Vista {
 }
 
 /** The clearing around the unlit campfire. Seats are where the keepers stand. */
-export function campVista(w: number, h: number, dpr: number, region: Region, folk: { role: Role; ready: boolean; id: number }[]): Vista {
+export function campVista(w: number, h: number, dpr: number, region: Region, folk: { role: Role; ready: boolean; id: number; hat?: string; tallow?: boolean }[]): Vista {
   const [cv, ctx] = base(w, h, dpr);
   const r = seeded(region.length * 91);
   const pal = PALETTES[region];
@@ -199,7 +199,15 @@ export function campVista(w: number, h: number, dpr: number, region: Region, fol
     trace(ctx, blob(x, y, 46 * u, 13 * u, r, 0.06, 14));
     ctx.fillStyle = rgba(INK, who ? 0.42 : 0.16);
     ctx.fill();
-    if (who) at(ctx, x, y, ks, () => drawKeeper(ctx, who.role, slot >= 2 ? 'front' : 'side', 0), flip[slot]);
+    if (who?.tallow) at(ctx, x, y + 6 * u, ks * 0.8, () => drawTallow(ctx, 0.1, false), flip[slot]);
+    else if (who) {
+      at(ctx, x, y, ks, () => {
+        drawKeeper(ctx, who.role, slot >= 2 ? 'front' : 'side', 0);
+        if (!who.hat || who.hat === 'none') return;
+        ctx.translate(0, HAT_AT[who.role]);
+        drawHat(ctx, who.hat);
+      }, flip[slot]);
+    }
     else ink(ctx, blob(x, y - 4 * u, 30 * u, 10 * u, r, 0.08, 14), 2, r, { closed: true, a: 0.5 });
   });
   marks.lantern = [cx, cy - 60 * u];

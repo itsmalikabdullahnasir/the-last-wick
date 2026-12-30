@@ -59,3 +59,8 @@ export function InkTitle({ children, as: Tag = 'h1', className = '' }: { childre
     </Tag>
   );
 }
+
+/** Tallow's mark: a candle gone out. */
+export function TallowMark() {
+  return <svg className="tallowmark" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 22 C6 15 7 11 8 8 C10 7 14 7 16 8 C17 12 18 16 17 22Z M12 8 C12 5 15 5 14 2 M10 13 V15 M14 13 V15" /></svg>;
+}

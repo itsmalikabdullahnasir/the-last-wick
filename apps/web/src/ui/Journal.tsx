@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { BESTIARY, MEMORIES, PROLOGUE, REGIONS, TRUTH } from '@lantern/shared';
+import { seeded } from '@/art/brush';
+import { drawFrog } from '@/art/props';
 import { drawHands, drawKeeper, drawPuddle, drawShadow, drawTallow } from '@/art/keepers';
 import { PALETTES } from '@/art/palettes';
 import { landingVista } from '@/art/vistas';
@@ -19,6 +21,22 @@ function Portrait({ id }: { id: string }) {
     if (id === 'tallow') {
       c.scale(0.58, 0.58);
       drawTallow(c, 0.1, true);
+    } else if (id === 'follow') {
+      c.save();
+      c.translate(24, -6);
+      c.scale(0.5, 0.5);
+      drawTallow(c, 0.4, true);
+      c.restore();
+      c.translate(-24, 4);
+      c.scale(0.72, 0.72);
+      drawKeeper(c, 'ember', 'side', 0.2);
+    } else if (id === 'chase') {
+      c.transform(0.62, 0, -0.26, 0.56, -16, 0);
+      drawTallow(c, 0.6, true);
+    } else if (id === 'frog') {
+      c.translate(0, -26);
+      c.scale(1.9, 1.9);
+      drawFrog(c, seeded(8), false);
     } else if (id === 'mimic') {
       c.scale(1.05, 1.05);
       drawKeeper(c, 'moth', 'front', 0);

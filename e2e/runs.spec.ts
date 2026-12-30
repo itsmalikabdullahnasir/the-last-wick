@@ -14,6 +14,7 @@ test('two keepers finish the Ink Forest, and one reloads halfway', async ({ brow
   expect((await view(b)).you).toBe(seat);
   await expect(a.getByRole('heading', { name: /beacon burns|light went out/ })).toBeVisible({ timeout: 480_000 });
   await expect(a.getByText('Written in the ledger.')).toBeVisible();
+  await expect(a.getByText('New hat: Acorn cap')).toBeVisible();
   await expect(b.getByRole('heading', { name: /beacon burns|light went out/ })).toBeVisible();
   // Back to the same fire, ready for another run.
   await a.getByRole('button', { name: 'Back to the fire' }).click();
@@ -25,8 +26,8 @@ test('two keepers finish the Ink Forest, and one reloads halfway', async ({ brow
   clean(pt.errors);
 });
 
-test('four keepers, one on a phone, finish the Glass Mountain', async ({ browser }) => {
-  const pt = await party(browser, 4, 'Glass Mountain', { phone: 2 });
+test('four keepers, one on a phone, finish the Hushed Carnival', async ({ browser }) => {
+  const pt = await party(browser, 4, 'Hushed Carnival', { phone: 2 });
   await setOut(pt);
   await Promise.all(pt.pages.map(autopilot));
   await expect(pt.pages[0].getByRole('heading', { name: /beacon burns|light went out/ })).toBeVisible({ timeout: 480_000 });
@@ -105,8 +106,8 @@ test('a run can be lost, and says why', async ({ browser }) => {
   clean(pt.errors);
 });
 
-test('movement stays smooth at 150 ms of lag', async ({ browser }) => {
-  const pt = await party(browser, 2, 'Glass Mountain', { query: '?lag=150' });
+for (const region of ['Glass Mountain', 'Hushed Carnival']) test(`movement stays smooth at 150 ms of lag in the ${region}`, async ({ browser }) => {
+  const pt = await party(browser, 2, region, { query: '?lag=150' });
   await setOut(pt);
   const a = pt.pages[0];
   await Promise.all(pt.pages.map(autopilot));

@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { EMOTES, MEMORIES, PINGS, REGION_STORY, type Emote, type Omen, type GameEvent, type PingKind, type Region } from '@lantern/shared';
+import { BOONS, EMOTES, MEMORIES, PINGS, REGION_STORY, dist, hunter, unseenBy, type Emote, type Omen, type GameEvent, type PingKind, type Region } from '@lantern/shared';
 import { EMOTE_ICON, PING_ICON } from '@/art/icons';
 import { PALETTES, ROLE } from '@/art/palettes';
 import { Controls, type Device } from '@/game/controls';
@@ -10,6 +10,7 @@ import type { Source } from '@/game/room';
 import type { Running } from '@/game/start';
 import { rememberMemory } from '@/lib/journal';
 import { keyLabel, prefersReducedMotion } from '@/lib/settings';
+import { CampVote } from './Campfire';
 import { InkButton, InkTitle } from './Ink';
 import { SettingsPanel, useSettings } from './SettingsPanel';
 import { TouchPad } from './TouchPad';
@@ -43,6 +44,9 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
   const [ready, setReady] = useState(false);
   const [holding, setHolding] = useState(false);
   const [story, setStory] = useState<{ title: string; text: string; id: number } | null>(null);
+  const [alarm, setAlarm] = useState(0);
+  /** Somebody is being followed, and does not know it. */
+  const [spy, setSpy] = useState(false);
   const running = useRef<Running | null>(null);
   const [epoch, setEpoch] = useState(0);
   const [stalled, setStalled] = useState(false);
@@ -64,6 +68,18 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
     ctl.onDevice = setDevice;
     if (window.matchMedia('(pointer: coarse)').matches) ctl.use('touch');
     ctl.onWheel = (open) => setWheel(open);
+    let quiet = 0;
+    ctl.onShout = () => {
+      const v = source.view;
+      const run = running.current;
+      if (!run || v.hunter?.id === source.you || performance.now() - quiet < 700) return;
+      quiet = performance.now();
+      const t = hunter(v);
+      const at = run.play.actors.get(source.you)!;
+      // Aimed at the one who needs it, without having to point.
+      const who = (t?.mode === 'follow' && v.players.find((p) => p.id === t.skin && p.id !== source.you)) || v.players.filter((p) => p.id !== source.you && !p.wisp).sort((a, b) => dist(a.x, a.y, at.x, at.y) - dist(b.x, b.y, at.x, at.y))[0];
+      if (who) source.ping('behind', who.x, who.y);
+    };
     setControls(ctl);
     let dead = false;
     // If the picture has not appeared after a while, build it again; after three tries, say so.
@@ -83,6 +99,11 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
             rememberMemory(region, e.n);
             setStory({ title: 'A memory', text: MEMORIES[region][e.n] ?? '', id: ++n });
           }
+          if (e.k === 'boon') setStory({ title: BOONS[e.n].name, text: `${e.from === 'relic' ? 'Found in the dark, for everybody. ' : ''}${BOONS[e.n].text}`, id: ++n });
+          if (e.k === 'ping' && e.kind === 'behind' && e.p !== source.you) {
+            const me = source.view.players.find((p) => p.id === source.you);
+            if (me && dist(me.x, me.y, e.x, e.y) < 150) setAlarm(++n);
+          }
           if (e.k === 'bosswake') setStory({ title: 'The last clearing', text: REGION_STORY[region].boss, id: ++n });
           cb.current.onEvent?.(e);
         },
@@ -98,7 +119,11 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
       console.error('The scene could not start', e);
       if (!dead) window.setTimeout(() => !dead && (epoch < 2 ? setEpoch((n) => n + 1) : setStalled(true)), 1200);
     });
-    const poll = window.setInterval(() => setHolding(source.view.lantern.holder === source.you), 120);
+    const poll = window.setInterval(() => {
+      setHolding(source.view.lantern.holder === source.you);
+      const t = hunter(source.view);
+      setSpy(t?.mode === 'follow' && !unseenBy(t, source.you) && source.view.hunter?.id !== source.you);
+    }, 120);
     return () => {
       dead = true;
       window.clearTimeout(guard);
@@ -134,6 +159,12 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
   }, [caption]);
 
   useEffect(() => {
+    if (!alarm) return;
+    const t = window.setTimeout(() => setAlarm(0), 1700);
+    return () => window.clearTimeout(t);
+  }, [alarm]);
+
+  useEffect(() => {
     if (!story) return;
     const t = window.setTimeout(() => setStory(null), 4200 + story.text.length * 42);
     return () => window.clearTimeout(t);
@@ -162,7 +193,8 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
     if (wheel && controls) wheelAt.current = controls.mouse.moved ? { x: controls.mouse.x, y: controls.mouse.y } : null;
   }, [wheel, controls]);
 
-  const me = source.view.players.find((p) => p.id === source.you)!;
+  const role = source.view.players.find((p) => p.id === source.you)?.role ?? 'warden';
+  const evil = source.view.hunter?.id === source.you;
   const k = settings.keys;
   const keyName = hint ? { act: keyLabel(k.act), hold: `Hold ${keyLabel(k.act)}`, throw: keyLabel(k.throw), beam: keyLabel(k.beam), ability: keyLabel(k.ability), none: '' }[hint.key] : '';
   const padName = hint ? { act: 'A', hold: 'Hold A', throw: 'B', beam: 'RT', ability: 'X', none: '' }[hint.key] : '';
@@ -177,7 +209,7 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
           <InkButton tone="ember" onClick={() => window.location.reload()}>Try again</InkButton>
         </div>
       )}
-      {intro && ready && epoch === 0 && <RegionCard region={region} omen={source.view.level.omen} />}
+      {intro && ready && epoch === 0 && <RegionCard region={region} omen={source.view.level.omen} evil={evil} />}
       {goal && ready && (
         <div className="goal" key={goal.id} role="status">
           <h2>{goal.title}</h2>
@@ -198,8 +230,10 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
       <div className="corner">
         <button type="button" className="blotbtn" onClick={() => openPause(true)} aria-label="Pause and options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4 L7.5 20 M16 4 L16.5 20" /></svg></button>
       </div>
-      {controls && device === 'touch' && !pause && <TouchPad controls={controls} role={me.role} holding={holding} hint={hint} onWheel={() => setWheel((w) => !w)} />}
-      {device === 'keys' && ready && <KeyStrip holding={holding} role={me.role} />}
+      {controls && device === 'touch' && !pause && <TouchPad controls={controls} role={role} evil={evil} spy={spy} onShout={() => controls.onShout?.()} holding={holding} hint={hint} onWheel={() => setWheel((w) => !w)} />}
+      {device === 'keys' && ready && <KeyStrip holding={holding} role={role} evil={evil} />}
+      {alarm > 0 && <p className="behind" key={alarm} role="alert">Behind you!</p>}
+      <CampVote source={source} />
       {wheel && <Wheel onPick={signal} onClose={() => setWheel(false)} />}
       {children}
       {notice && <div className="notice" role="alert"><p>{notice}</p></div>}
@@ -217,7 +251,7 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
   );
 }
 
-function RegionCard({ region, omen }: { region: Region; omen: Omen }) {
+function RegionCard({ region, omen, evil }: { region: Region; omen: Omen; evil: boolean }) {
   const [show, setShow] = useState(true);
   useEffect(() => {
     const t = window.setTimeout(() => setShow(false), 7600);
@@ -227,14 +261,14 @@ function RegionCard({ region, omen }: { region: Region; omen: Omen }) {
   return (
     <div className="region-card" data-still={prefersReducedMotion()}>
       <InkTitle as="h2">{PALETTES[region].name}</InkTitle>
-      <p>{REGION_STORY[region].intro}</p>
-      <p className="omen"><b>{omen.name}.</b> {omen.text}</p>
+      <p>{evil ? 'You were the first keeper, and you were cold for a very long time. Tonight they came back with a light. Drag them into the dark before they reach the beacon.' : REGION_STORY[region].intro}</p>
+      <p className="omen"><b>{evil ? 'One rule.' : `${omen.name}.`}</b> {evil ? 'You cannot move while any of them is looking at you.' : omen.text}</p>
     </div>
   );
 }
 
 /** A short key reminder that leaves once the player has used the controls for a while. */
-function KeyStrip({ holding, role }: { holding: boolean; role: keyof typeof ROLE }) {
+function KeyStrip({ holding, role, evil }: { holding: boolean; role: keyof typeof ROLE; evil: boolean }) {
   const { keys } = useSettings();
   const [old, setOld] = useState(false);
   useEffect(() => {
@@ -242,9 +276,11 @@ function KeyStrip({ holding, role }: { holding: boolean; role: keyof typeof ROLE
     return () => window.clearTimeout(t);
   }, []);
   if (old) return null;
-  const rows = holding
-    ? [['Left click', 'Focus the beam'], [`Right click or ${keyLabel(keys.throw)}`, 'Throw to a friend'], [keyLabel(keys.drop), 'Set it down']]
-    : [[keyLabel(keys.act), 'Use, hold, lift'], [keyLabel(keys.ability), ROLE[role].ability], [keyLabel(keys.wheel), 'Signal']];
+  const rows = evil
+    ? [[keyLabel(keys.act), 'Grab somebody close'], [keyLabel(keys.ability), 'Send a shadow'], [`Right click or ${keyLabel(keys.throw)}`, 'Step through the dark']]
+    : holding
+    ? [['Left click', 'Focus the beam'], [`Right click or ${keyLabel(keys.throw)}`, 'Throw to a friend'], [keyLabel(keys.ability), 'Flash (costs fuel)'], [keyLabel(keys.drop), 'Set it down']]
+    : [[keyLabel(keys.act), 'Use, hold, lift'], [keyLabel(keys.ability), ROLE[role].ability], [keyLabel(keys.shout), 'Shout: behind you!'], [keyLabel(keys.wheel), 'Signal']];
   return <ul className="keystrip" aria-label="Controls">{rows.map(([a, b]) => <li key={b}><kbd>{a}</kbd>{b}</li>)}</ul>;
 }
 

@@ -193,6 +193,7 @@ h1, h2, h3 { margin: 0; font-family: var(--display); font-weight: 600; text-wrap
 @keyframes lick { from { transform: scale(1.05, 0.93) skewX(-3deg); } to { transform: scale(0.95, 1.07) skewX(4deg); } }
 @media (orientation: portrait) { .campfire { top: 55vh; width: 27vw; } }
 @media (max-width: 700px) {
+  .choose .beast { grid-column: 1; padding: 0 1rem; }
   .choose { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 0.6rem; }
   .choose .say { text-align: center; }
   .ready-row { justify-content: center; }
@@ -231,7 +232,8 @@ h1, h2, h3 { margin: 0; font-family: var(--display); font-weight: 600; text-wrap
 .goal h2 { font-size: 1.75rem; line-height: 1; color: #ffd46b; }
 .goal p { font-size: 1.04rem; line-height: 1.35; }
 @keyframes arrive { from { opacity: 0; transform: translateY(-14px) scale(0.94); } }
-.story { position: absolute; left: 50%; top: 24vh; translate: -50% 0; width: min(31rem, 88vw); padding: 1rem 1.6rem 1.2rem; text-align: center; pointer-events: none; color: var(--ink); background: var(--paper); border: 2.5px solid var(--ink); border-radius: 9px 15px 8px 13px / 13px 8px 15px 9px; box-shadow: 0 12px 30px rgb(8 8 14 / 0.55); animation: arrive 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.story { position: absolute; left: 50%; bottom: 25vh; translate: -50% 0; width: min(31rem, 88vw); padding: 1rem 1.6rem 1.2rem; text-align: center; pointer-events: none; color: var(--ink); background: var(--paper); border: 2.5px solid var(--ink); border-radius: 9px 15px 8px 13px / 13px 8px 15px 9px; box-shadow: 0 12px 30px rgb(8 8 14 / 0.55); animation: arrive 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.game[data-device='touch'] .story { bottom: auto; top: 15vh; }
 .story h2 { font-size: 1.5rem; line-height: 1; color: #a83219; margin-bottom: 0.35rem; }
 .game:has(.region-card) .goal, .game:has(.region-card) .prompt { visibility: hidden; }
 .prompt { position: absolute; left: 50%; bottom: 17vh; translate: -50% 0; display: flex; align-items: center; gap: 0.7rem; padding: 0.5rem 1.1rem 0.5rem 0.6rem; background: rgb(18 18 25 / 0.88); border-radius: 9px 16px 8px 14px / 13px 8px 15px 9px; font-weight: 600; pointer-events: none; max-width: 88vw; animation: arrive 0.25s both; }
@@ -283,6 +285,53 @@ kbd { font: 700 0.95rem/1 var(--body); background: var(--paper); color: var(--in
 .game[data-device='touch'] .caption { bottom: 11.2rem; font-size: 0.98rem; }
 @media (max-width: 700px) { .goal { padding: 0.4rem 1.4rem 0.6rem; max-width: 76vw; left: 45%; } .goal h2 { font-size: 1.4rem; } .goal p { font-size: 0.95rem; } .lesson { top: 11vh; padding: 0.9rem 1.2rem; } }
 @media (max-height: 480px) { .prompt.touch { bottom: 4.6rem; } .game[data-device='touch'] .caption { bottom: 1.6rem; } .goal p { font-size: 0.9rem; } .t-sig { right: calc(max(0.8rem, env(safe-area-inset-right)) + 3.6rem); top: max(0.8rem, env(safe-area-inset-top)); } }
+
+/* ---------- campfire choices, shouts and Tallow's side ---------- */
+.camp { position: absolute; inset: 0; z-index: 4; display: grid; align-content: center; justify-items: center; gap: clamp(0.6rem, 2vh, 1.1rem); padding: 1rem; text-align: center; background: radial-gradient(ellipse at 50% 60%, rgb(120 66 22 / 0.5), rgb(14 14 20 / 0.86) 62%); animation: rise 0.5s both; }
+@keyframes rise { from { opacity: 0; } }
+.camp .inktitle { font-size: clamp(2.8rem, 7vw, 5rem); --near: 700px; }
+.camp-say { font-size: 1.15rem; font-weight: 600; text-shadow: 0 1px 4px #000; }
+.gifts { display: grid; grid-template-columns: repeat(3, minmax(0, 15rem)); gap: clamp(0.8rem, 2.4vw, 1.8rem); }
+.gift { position: relative; background: none; border: 0; padding: 0; text-align: center; transition: transform 0.22s cubic-bezier(0.3, 1.6, 0.5, 1); animation: deal 0.55s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.gift:nth-child(1) { rotate: -1.6deg; } .gift:nth-child(2) { animation-delay: 0.09s; } .gift:nth-child(3) { rotate: 1.4deg; animation-delay: 0.18s; }
+@keyframes deal { from { opacity: 0; transform: translateY(60px) rotate(5deg); } }
+.gift:hover:not(:disabled), .gift:focus-visible { transform: translateY(-8px) scale(1.03); }
+.gift .sheet, .gift .sheet-in { height: 100%; }
+.gift .sheet-in { display: grid; justify-items: center; align-content: start; gap: 0.4rem; padding: 1.3rem 1.1rem 1.5rem; }
+.gift[aria-pressed='true'] .sheet > svg path { fill: #ffd77a; }
+.gift b { font: 600 1.7rem/1 var(--display); }
+.gift span { line-height: 1.3; }
+.gift i { display: flex; gap: 0.3rem; min-height: 22px; }
+.gift-pic { width: 3.4rem; height: 3.4rem; fill: none; stroke: #a83219; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.gift kbd { position: absolute; left: 50%; bottom: -0.5rem; translate: -50% 0; }
+.wick { width: min(24rem, 80vw); height: 9px; background: rgb(14 14 20 / 0.8); border: 2px solid var(--paper-dim); border-radius: 5px 8px 6px 7px; overflow: hidden; }
+.wick i { display: block; height: 100%; background: #ffc95e; transition: width 0.12s linear; }
+.game[data-device='touch'] .gift kbd { display: none; }
+.game:has(.camp) :is(.goal, .prompt, .caption, .keystrip, .story, .touch) { visibility: hidden; }
+.behind { position: absolute; z-index: 5; left: 50%; top: 32%; margin: 0; pointer-events: none; font: 700 clamp(3.6rem, 12vw, 8.5rem)/0.9 var(--display); color: #ff6b4a; white-space: nowrap; -webkit-text-stroke: 2px var(--ink); text-shadow: 0 5px 0 var(--ink), 0 0 40px rgb(10 10 16 / 0.9); translate: -50% 0; animation: yell 1.7s both; }
+@keyframes yell { 0% { transform: scale(0.3) rotate(-8deg); opacity: 0; } 9% { transform: scale(1.12) rotate(3deg); opacity: 1; } 15% { transform: scale(1) rotate(-3deg); } 21% { transform: rotate(2deg); } 27%, 78% { transform: rotate(-2deg); opacity: 1; } 100% { transform: rotate(-2deg); opacity: 0; } }
+.t-four { width: 4.4rem; height: 4.4rem; right: calc(max(1.1rem, env(safe-area-inset-right)) + 6rem); bottom: calc(max(1.1rem, env(safe-area-inset-bottom)) + 5.3rem); }
+.t-shout { left: 50%; translate: -50% 0; bottom: 17.5rem; width: auto; padding: 0.7rem 1.4rem; border-radius: 14px 22px 13px 20px / 20px 13px 22px 14px; grid-auto-flow: column; align-items: center; gap: 0.6rem; font-size: 1.2rem; background: #a83219; border-color: #ffd46b; animation: arrive 0.3s both; z-index: 3; }
+@media (max-height: 480px) { .t-shout { bottom: 8.2rem; } .camp .inktitle { font-size: 2.2rem; } .gift-pic { width: 2.2rem; height: 2.2rem; } }
+@media (max-width: 700px) {
+  .gifts { grid-template-columns: 1fr; width: min(24rem, 100%); gap: 0.55rem; }
+  .gift .sheet-in { grid-template-columns: 3rem 1fr auto; text-align: left; justify-items: start; gap: 0 0.8rem; padding: 0.9rem 1.2rem; }
+  .gift-pic { grid-row: 1 / 3; width: 2.8rem; height: 2.8rem; align-self: center; }
+  .gift i { grid-column: 3; grid-row: 1 / 3; align-self: center; }
+  .gift b { font-size: 1.45rem; } .gift span { grid-column: 2; }
+}
+.tallowmark { width: 1.35em; height: 1.35em; flex: none; fill: #efe6d2; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; overflow: visible; filter: drop-shadow(0 0 2px rgb(239 230 210 / 0.8)); }
+.betallow { display: inline-flex; align-items: center; gap: 0.5rem; height: 2.9rem; padding: 0 1rem 0 0.8rem; background: rgb(24 24 32 / 0.9); border: 2px solid var(--paper-dim); border-radius: 9px 15px 8px 13px / 13px 8px 15px 9px; font-weight: 600; }
+.betallow:hover:not(:disabled) { border-color: #ff6b4a; }
+.betallow[aria-pressed='true'] { background: #5a1f16; border-color: #ff6b4a; }
+.betallow:disabled { opacity: 0.55; cursor: not-allowed; }
+.beast { max-width: 40rem; font-size: 1.1rem; text-wrap: balance; } .beast b { color: #ff8f6b; }
+.choose .beast { grid-column: 1 / 3; align-self: center; }
+.hatmark { width: 60px; height: 48px; }
+.hatmark[data-have='false'] { filter: grayscale(1) brightness(0.9) opacity(0.75); }
+.unlock.hat { display: flex; align-items: center; gap: 0.5rem; }
+.mine .hatmark { grid-row: 1 / 3; }
+.mine ul + h2 { margin-top: 1.6rem; }
 
 /* ---------- results and ledger ---------- */
 .results { display: grid; align-content: center; justify-items: start; gap: clamp(0.8rem, 2.4vh, 1.6rem); padding: clamp(1rem, 4vh, 3.4rem) clamp(1.2rem, 5vw, 4.5rem); }

@@ -10,7 +10,7 @@ async function run(name, w, h, dpr, slow, region) {
   if (slow > 1) await (await c.newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: slow });
   await p.goto(`${base}/practice?seed=291`);
   await p.waitForTimeout(1200);
-  await p.getByRole('button', { name: { forest: 'Ink Forest', library: 'Drowned Library', mountain: 'Glass Mountain' }[region] }).click();
+  await p.getByRole('button', { name: { forest: 'Ink Forest', library: 'Drowned Library', mountain: 'Glass Mountain', carnival: 'Hushed Carnival', cellar: 'Wax Cellar' }[region] }).click();
   await p.getByLabel('Echoes').selectOption('3');
   const t0 = Date.now();
   await p.getByRole('button', { name: 'Set out' }).click();
@@ -29,7 +29,6 @@ async function run(name, w, h, dpr, slow, region) {
   console.log(`${name} ${region}: ${(1000 / r.mean).toFixed(0)} fps uncapped, p95 ${r.p95.toFixed(1)} ms, p99 ${r.p99.toFixed(1)} ms, canvas ${r.size}, painting ${r.bake} ms, ready in ${load} ms, heap ${r.heap} MB\n   ${r.gpu}`);
   await c.close();
 }
-await run('laptop 1080p', 1920, 1080, 1, 1, 'forest');
-await run('laptop 1080p', 1920, 1080, 1, 1, 'mountain');
-await run('throttled phone', 390, 844, 3, 4, 'library');
+for (const r of ['forest', 'carnival', 'cellar']) await run('laptop 1080p', 1920, 1080, 1, 1, r);
+for (const r of ['library', 'carnival']) await run('throttled phone', 390, 844, 3, 4, r);
 await b.close();

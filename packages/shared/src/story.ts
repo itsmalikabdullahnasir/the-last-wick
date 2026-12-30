@@ -19,6 +19,16 @@ export const REGION_STORY: Record<Region, { intro: string; boss: string; ending:
     boss: 'Every drowned page is part of the eel. Ring the bells and it will remember what they said.',
     ending: 'Ink runs back into words. On the last dry page is a list of keepers. The first name has been crossed out, then written in again by a child.',
   },
+  carnival: {
+    intro: 'The keepers used to end every summer here. Tallow bought a ticket each year and never went in. The music has been waiting for him.',
+    boss: 'The Ringmaster still calls the old game: two marks, two friends, no more and no less.',
+    ending: 'Every bulb comes on at once. In the photo booth there is a strip of four pictures. A tall man of wax is in all of them, a little closer to the others each time.',
+  },
+  cellar: {
+    intro: 'Below the last beacon is the room where he sat alone. The walls are candles that nobody lit.',
+    boss: 'He is not angry. He is cold. Let him see the light go from hand to hand, and let him remember how it felt.',
+    ending: 'You do not take the wick back. You hold it out, and he bends his head, and for the first time in a hundred years somebody lights Tallow\'s candle. Then he holds the lantern with you.',
+  },
   mountain: {
     intro: 'This is where Tallow kept his flame. The glass still holds his reflection, and it moves when he does not.',
     boss: 'The Unlit Moth was the last friend who came looking for him. It circles his cold beacon still.',
@@ -45,6 +55,24 @@ export const MEMORIES: Record<Region, string[]> = {
     'In the margin: "It stands still while you look at it. We take turns. We are so tired."',
     'The last librarian\'s note: "It is not hunting us. I think it is trying to come in."',
     'A label on an empty box: "Last wick. Cut from the first flame. His."',
+  ],
+  carnival: [
+    'A paper ticket, never torn: "Admit one." Someone has written underneath: "Admit all of us."',
+    'A prize goldfish bowl, dry. Its label says: "For T., when he comes."',
+    'The fortune machine still works. It says: "You will be asked. Say yes."',
+    'A photograph of the keepers on the big wheel. There is an empty seat with a coat folded on it.',
+    'Chalk on the coconut stall: "Tallow could beat this in one throw. He only watches."',
+    'A frog in a very small hat. It has clearly been here the whole time.',
+    'The visitors\' book, last page: "I stood at the gate until the music stopped. I could not think how to ask."',
+  ],
+  cellar: [
+    'A stool. One. The floor around it is worn in a circle.',
+    'A shelf of candles with names on them. His is the only one never burned.',
+    'A letter to the keepers, begun forty times. Every one starts: "I am sorry I sent you home."',
+    'A mould for a wick, and scissors. He cut it himself, so that somebody would have one.',
+    'On the wall, a list: "Things I took. Green. The sea. Their laughing." Beside each: "Give back."',
+    'A mirror turned to face the stone.',
+    'Under the stool, five wax figures holding one lantern. The tallest has been repaired many times.',
   ],
   mountain: [
     'Frozen in the ice: a bowl of soup, two spoons.',
@@ -74,8 +102,11 @@ export const omenOf = (seed: number): Omen => OMENS[(Math.imul(seed + 11, 265443
 /** What walks in the dark, and what to do about it. */
 export const BESTIARY = [
   { id: 'tallow', name: 'Tallow, the Unlit', text: 'The first keeper, made of cold wax. He cannot be fought. He only moves when nobody is looking at him, and his touch takes all your colour at once.', beat: 'One of you must keep facing him while the others work. Take turns. The beam held on him sends him away sooner.' },
-  { id: 'mimic', name: 'The False Friend', text: 'It borrows a friend\'s shape and name and walks up to you. If it reaches you, it holds on.', beat: 'It cannot copy colour. A friend who stays grey in the light is not a friend. Beam it, or pull each other free.' },
+  { id: 'follow', name: 'Tallow, behind you', text: 'Sometimes he picks one keeper and walks after them. That keeper cannot see him. Everyone else can.', beat: 'Shout! There is a key for it. The keeper must turn round and look him in the face.' },
+  { id: 'chase', name: 'Tallow, running', text: 'Once a night, looking at him does not work any more.', beat: 'Run for the lamp. Throw the lantern ahead: a catch makes you fast. If he drags somebody off, go after them with the light.' },
+  { id: 'mimic', name: 'The False Friend', text: 'It borrows a friend\'s shape and name and walks up to you. If it reaches you, it holds on.', beat: 'It cannot copy colour. A friend who stays grey in the light is not a friend. When its face opens you have half a second to jump away.' },
   { id: 'hands', name: 'Grasping Hands', text: 'They wait in black puddles outside the light and catch your feet.', beat: 'Puddles are harmless while lit. If a friend is caught, stand beside them and pull, or bring the lantern.' },
   { id: 'stalker', name: 'Stalkers', text: 'They follow whoever strays furthest from the others.', beat: 'Stay together. Bright light drives them off and the beam burns them.' },
   { id: 'snuffer', name: 'Snuffers', text: 'They draw a long breath, then rush in to blow out the lantern.', beat: 'Step into their path, or meet them with the beam.' },
+  { id: 'frog', name: 'The frog', text: 'It is a frog.', beat: 'You could say hello.' },
 ];

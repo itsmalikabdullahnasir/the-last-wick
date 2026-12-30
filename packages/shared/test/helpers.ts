@@ -10,7 +10,7 @@ export function game(roles: Role[] = ['ember', 'weaver'], region: Region = 'fore
 }
 export function run(g: GameState, seconds: number, input: (id: number, g: GameState) => Partial<Cmd> | null, until?: (g: GameState) => boolean): void {
   for (let i = 0; i < seconds * 20 && g.phase === 'play'; i++) {
-    const all = new Map(g.players.map((p) => [p.id, input(p.id, g)]));
+    const all = new Map([...g.players, ...(g.hunter ? [g.hunter] : [])].map((p) => [p.id, input(p.id, g)]));
     step(g, (p) => {
       const c = all.get(p.id);
       return c ? still(c) : null;

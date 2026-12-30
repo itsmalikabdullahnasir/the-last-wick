@@ -1,3 +1,5 @@
+import type { Career } from '@lantern/shared';
+
 /** Calls to the web app and the game server. */
 export const REALTIME = process.env.NEXT_PUBLIC_REALTIME_URL ?? 'http://127.0.0.1:8787';
 
@@ -32,7 +34,7 @@ export async function roomInfo(code: string): Promise<{ players: number; running
   return r.json();
 }
 
-export interface Profile { token: string; name: string; skins: string[]; career: { runs: number; wins: number; forest: number; library: number; mountain: number; memories: number } }
+export interface Profile { token: string; name: string; skins: string[]; hats: string[]; career: Career }
 const KEY = 'lk.guest.v1';
 let pending: Promise<Profile> | null = null;
 
@@ -85,5 +87,13 @@ export function savedSkin(set?: string): string {
     return localStorage.getItem('lk.skin') ?? 'plain';
   } catch {
     return 'plain';
+  }
+}
+export function savedHat(set?: string): string {
+  try {
+    if (set) localStorage.setItem('lk.hat', set);
+    return localStorage.getItem('lk.hat') ?? 'none';
+  } catch {
+    return 'none';
   }
 }

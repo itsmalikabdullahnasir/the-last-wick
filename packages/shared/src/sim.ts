@@ -2,34 +2,39 @@ import {
   ABILITY_COOLDOWN, BEAM_AMBIENT, BEAM_BURN, BEAM_HALF_ANGLE, BEAM_LENGTH, BTN, DT, EMBER_THROW_RANGE, FADE_SECONDS, FLASK_FUEL,
   FUEL_MAX, FUEL_SECONDS, HOLDER_IDLE_SECONDS, HOLDER_SPEED, LAMP_RADIUS, MOTH_FADE_SECONDS, PICKUP_RANGE, PLAYER_SPEED, REACH,
   RECOVER_SECONDS, REVEAL_RADIUS, REVEAL_SECONDS, REVIVE_SECONDS, SHIELD_SECONDS, THREAD_BREAK, THREAD_RANGE, THREAD_SECONDS, THROW_RANGE,
-  THROW_CONE, THROW_NEAR, THROW_SPEED, TILE, WARD_RADIUS, FIRST_BURN, FIRST_CALM_SECONDS, FIRST_FADE, FREE_PRESS, FREE_SECONDS, HUNT_SECONDS, TRAP_REACH, WARMTH_MAX, WARMTH_SECONDS, WATCH_HALF, WATCH_RANGE, WISP_SPEED, angleDiff, clamp, dist, echoesFor, flaskCapacity, lightRadius, rngNext, tideAt, tuningFor, gustAt,
+  THROW_CONE, THROW_NEAR, THROW_SPEED, TILE, WARD_RADIUS, FIRST_BURN, FIRST_CALM_SECONDS, FIRST_FADE, FREE_PRESS, FREE_SECONDS, TRAP_REACH, WARMTH_MAX, WARMTH_SECONDS, CHAIN_REACH, DASH_HOLDER, DASH_SECONDS, DASH_SPEED, FLASH_COOLDOWN, FLASH_COST, FLASH_RADIUS, PAINT_SECONDS, STRIKE_REACH, VOTE_SECONDS, WISP_COOLDOWN, WISP_HAUNT, WISP_SPEED, angleDiff, clamp, dist, echoesFor, flaskCapacity, lightRadius, rngNext, tideAt, tuningFor, gustAt,
   type Region, type Role,
 } from './constants';
+import { BOONS, boonIndex } from './boons';
 import { T, generateLevel, tutorialLevel, type Level, type Pt } from './level';
 import { slide, stepBody, tileAt, tileBlocked, type MoveEnv } from './movement';
-import type { BossState, Cmd, GameState, GameView, LossReason, PlayerState, ShadowState } from './state';
+import type { BossState, Cmd, GameState, GameView, HunterState, LossReason, PlayerState, ShadowState } from './state';
+import { safeHome, stepFrog, stepHunt, watches } from './tallow';
 
-export interface Seat { id: number; name: string; role: Role; skin: string; bot?: boolean }
+export interface Seat { id: number; name: string; role: Role; skin: string; hat?: string; bot?: boolean }
+export interface HunterSeat { id: number; name: string; bot?: boolean }
 
-export function createGame(region: Region, seed: number, seats: Seat[], level?: Level): GameState {
+export function createGame(region: Region, seed: number, seats: Seat[], level?: Level, hunter?: HunterSeat | null): GameState {
   const lv = level ?? generateLevel(region, seed, seats.length);
   const players: PlayerState[] = seats.map((s, i) => ({
-    id: s.id, name: s.name, role: s.role, skin: s.skin,
+    id: s.id, name: s.name, role: s.role, skin: s.skin, hat: s.hat ?? 'none',
     x: lv.start.x + Math.cos((i / seats.length) * 6.28) * 60, y: lv.start.y + Math.sin((i / seats.length) * 6.28) * 60,
-    vx: 0, vy: 0, aim: 0, fade: 0, wisp: false, hx: 0, hy: 0, revive: 0, shield: 0, thread: -1, threadT: 0, cd: 0,
+    vx: 0, vy: 0, aim: 0, fade: 0, wisp: false, hx: 0, hy: 0, revive: 0, shield: 0, dash: 0, thread: -1, threadT: 0, cd: 0,
     flasks: s.role === 'ember' ? 1 : 0, plank: false, grab: false, lit: true, held: 0, free: 0, actAt: -9, acting: false, connected: true, bot: !!s.bot, idle: 0, seq: 0, lastBtn: 0,
     stats: { revives: 0, catches: 0, fuel: 0, banished: 0, memories: 0, freed: 0 },
   }));
   return {
     region, seed, level: lv, t: 0, tick: 0, phase: 'play', loss: '', players,
-    lantern: { x: lv.start.x, y: lv.start.y, fuel: FUEL_MAX, holder: -1, mode: 'ground', beam: false, aim: 0, tx: 0, ty: 0, to: -1, fromX: 0, fromY: 0, by: -1 },
+    lantern: { x: lv.start.x, y: lv.start.y, fuel: FUEL_MAX, holder: -1, mode: 'ground', beam: false, aim: 0, tx: 0, ty: 0, to: -1, fromX: 0, fromY: 0, by: -1, hit: [] },
     shadows: [],
     obstacles: lv.obstacles.map((o) => ({
-      solved: false, progress: 0, planks: 0, on: o.stations.map(() => false), hx: o.heavy?.x ?? 0, hy: o.heavy?.y ?? 0, grabbers: 0, ma: o.sealAngle + 1.9, fed: false,
+      solved: false, progress: 0, planks: 0, on: o.stations.map(() => false), hx: o.heavy?.x ?? 0, hy: o.heavy?.y ?? 0, grabbers: 0, ma: o.sealAngle + 1.9, fed: false, rung: o.stations.map(() => -9),
     })),
     pickups: lv.pickups.map((p, i) => ({ i, kind: p.kind, x: p.x, y: p.y, taken: false, hidden: p.hidden, seen: 0 })),
     boss: { mode: 'sleep', x: lv.arena.x + 60, y: lv.arena.y, a: Math.PI, round: 0, p: 0, daze: 0, tm: 0, on: [false, false], ma: [0.4, -0.4], fed: [false, false] },
-    traps: lv.traps.map((t) => ({ x: t.x, y: t.y, cool: 0, seen: 0 })), warmth: 0, warmT: 0, perfectAt: 0, hunts: 0, nextHunt: lv.tutorial ? 1e9 : 68 * lv.omen.hunt + ((seed * 37) % 30),
+    traps: lv.traps.map((t) => ({ x: t.x, y: t.y, cool: 0, seen: 0 })), warmth: 0, flame: 'gold', boons: [], vote: null, flashCd: 0, bowls: lv.rooms.map((q) => q.flame), paint: [], luckUsed: false, frogDone: false, blinked: false,
+    hunter: hunter ? { id: hunter.id, name: hunter.name, x: lv.start.x + 900, y: lv.start.y, vx: 0, vy: 0, aim: Math.PI, seq: 0, lastBtn: 0, connected: true, bot: !!hunter.bot, grabCd: 0, shadeCd: 4, blinkCd: 4, hide: 6, caught: 0, nerve: 0, loose: 0 } : null,
+    warmT: 0, perfectAt: 0, hunts: 0, nextHunt: lv.tutorial ? 1e9 : 55 * lv.omen.hunt + ((seed * 37) % 22),
     beacon: 0, memories: 0, rng: (seed * 7 + 13) | 0, nextShadow: lv.tutorial ? 1e9 : 22, nextId: 1, events: [], rev: 1,
   };
 }
@@ -40,6 +45,11 @@ const rand = (g: GameState): number => {
   g.rng = s;
   return v;
 };
+
+export const hasBoon = (g: GameView, id: string): boolean => g.boons.includes(boonIndex(id));
+export const beamLength = (g: GameView): number => BEAM_LENGTH * (hasBoon(g, 'beam') ? 1.35 : 1);
+/** The room the lantern is in, if it is one of the smothering side rooms. */
+export const smothered = (g: GameView): boolean => g.level.rooms.some((q) => dist(q.x, q.y, g.lantern.x, g.lantern.y) < q.r);
 
 export function currentObstacle(g: GameView): number {
   const i = g.obstacles.findIndex((o) => !o.solved);
@@ -54,13 +64,13 @@ export const opening = (g: GameView): boolean => !g.level.tutorial && g.obstacle
 export const awake = (p: PlayerState) => p.connected && !p.wisp;
 
 export function ambientRadius(g: GameView): number {
-  return lightRadius(g.lantern.fuel) * g.level.omen.light * (1 + 0.03 * g.warmth) * (g.lantern.beam ? BEAM_AMBIENT : 1);
+  return lightRadius(g.lantern.fuel) * g.level.omen.light * (1 + 0.03 * g.warmth) * (hasBoon(g, 'glow') ? 1.12 : 1) * (smothered(g) ? 0.62 : 1) * (g.lantern.beam ? BEAM_AMBIENT : 1);
 }
 export function inBeam(g: GameView, x: number, y: number, pad = 0): boolean {
   const l = g.lantern;
   if (!l.beam || l.mode !== 'held') return false;
   const d = dist(x, y, l.x, l.y);
-  if (d > BEAM_LENGTH + pad || d < 1) return false;
+  if (d > beamLength(g) + pad || d < 1) return false;
   return Math.abs(angleDiff(Math.atan2(y - l.y, x - l.x), l.aim)) < BEAM_HALF_ANGLE + pad / d;
 }
 /** Lamps left behind by solved obstacles. */
@@ -75,7 +85,7 @@ export function nearLamp(g: GameView, x: number, y: number): boolean {
   return false;
 }
 export function isLit(g: GameView, x: number, y: number): boolean {
-  return dist(x, y, g.lantern.x, g.lantern.y) < ambientRadius(g) || inBeam(g, x, y, 14) || nearLamp(g, x, y);
+  return dist(x, y, g.lantern.x, g.lantern.y) < ambientRadius(g) || inBeam(g, x, y, 14) || nearLamp(g, x, y) || g.paint.some((p) => dist(x, y, p.x, p.y) < p.r);
 }
 
 export function playerMode(g: GameView, p: PlayerState): 'walk' | 'hold' | 'wisp' {
@@ -85,7 +95,9 @@ export function playerSpeed(g: GameView, p: PlayerState): number {
   let s = PLAYER_SPEED;
   if (p.wisp) return s * WISP_SPEED;
   if (p.role === 'moth') s *= 1.18;
-  if (g.lantern.holder === p.id) s *= HOLDER_SPEED * (g.lantern.beam ? 0.6 : 1);
+  if (hasBoon(g, 'soft')) s *= 1.07;
+  if (g.lantern.holder === p.id) s *= (p.dash > 0 ? DASH_HOLDER : HOLDER_SPEED) * (g.lantern.beam ? 0.6 : 1);
+  else if (p.dash > 0) s *= DASH_SPEED;
   if (p.plank) s *= 0.9;
   return s;
 }
@@ -99,7 +111,7 @@ export function dropLantern(g: GameState): void {
   l.beam = false;
 }
 
-export type Inputs = (p: PlayerState) => Cmd | null;
+export type Inputs = (p: PlayerState | HunterState) => Cmd | null;
 
 /** Advances the world by one fixed step. This is the only place where rules are applied. */
 export function step(g: GameState, input: Inputs): void {
@@ -113,12 +125,16 @@ export function step(g: GameState, input: Inputs): void {
   const tune = tuningFor(g.players.length);
   const env = moveEnv(g);
   const l = g.lantern;
+  /** While a campfire vote is open the night holds its breath. */
+  const calm = g.vote !== null;
+  g.flashCd = Math.max(0, g.flashCd - DT);
 
   l.beam = false;
   for (const p of g.players) {
     const cmd = p.connected ? input(p) : null;
     p.cd = Math.max(0, p.cd - DT);
     p.shield = Math.max(0, p.shield - DT);
+    p.dash = Math.max(0, p.dash - DT);
     p.acting = false;
     if (!cmd) {
       p.vx = p.vy = 0;
@@ -139,7 +155,10 @@ export function step(g: GameState, input: Inputs): void {
     }
     if (p.held) p.vx = p.vy = 0;
     else if (!p.grab) stepBody(env, p, cmd.mx, cmd.my, playerSpeed(g, p), playerMode(g, p), DT, p.shield > 0);
-    if (p.wisp) continue;
+    if (p.wisp) {
+      haunt(g, p, pressed);
+      continue;
+    }
     p.acting = (cmd.btn & BTN.ACT) !== 0;
     if (l.holder === p.id) {
       l.x = p.x;
@@ -149,6 +168,8 @@ export function step(g: GameState, input: Inputs): void {
       if (pressed & BTN.THROW) throwLantern(g, p);
       else if (pressed & BTN.DROP) dropLantern(g);
       else if (p.idle > HOLDER_IDLE_SECONDS && !p.bot) dropLantern(g);
+      else if (pressed & BTN.ABILITY) flash(g, p);
+      else if (pressed & BTN.ACT && dip(g, p)) continue;
       else if (pressed & BTN.ACT && p.flasks > 0 && l.fuel < FUEL_MAX - 6) feed(g, p, echo.flaskBonus);
     } else if (!p.held) {
       if (pressed & BTN.ACT) interact(g, p, echo.flaskBonus);
@@ -156,12 +177,18 @@ export function step(g: GameState, input: Inputs): void {
     }
   }
   moveHeavy(g, input, env);
-  stepLantern(g, tune.burn * omen.burn * (1 - 0.03 * g.warmth) * (opening(g) ? FIRST_BURN : 1));
+  stepLantern(g, tune.burn * omen.burn * (1 - 0.03 * g.warmth) * (opening(g) ? FIRST_BURN : 1) * (hasBoon(g, 'thrift') ? 0.8 : 1) * (g.flame === 'red' ? 1.15 : g.flame === 'gold' ? 0.94 : 1) * (calm ? 0 : 1));
   collect(g);
+  dab(g);
+  if (calm) {
+    stepVote(g);
+    for (const p of g.players) if (!p.wisp) p.fade = Math.max(0, p.fade - DT / RECOVER_SECONDS);
+    return;
+  }
   stepLight(g);
   stepObstacles(g, echo.crankBoost);
   stepShadows(g, tune.shadowCap, tune.spawnEvery * omen.spawn, echo.fearBonus);
-  stepHunt(g);
+  stepHunt(g, input);
   stepTraps(g);
   stepHeld(g);
   if (g.warmth > 0 && (g.warmT -= DT) <= 0) {
@@ -175,10 +202,15 @@ export function step(g: GameState, input: Inputs): void {
       k.seen = Math.max(0, k.seen - DT);
       if (k.seen === 0) g.rev++;
     }
-    if (k.hidden && !k.taken && echo.glimmer && k.seen === 0 && dist(k.x, k.y, l.x, l.y) < ambientRadius(g) * 0.95) {
+    if (k.hidden && !k.taken && (echo.glimmer || g.flame === 'blue') && k.seen === 0 && dist(k.x, k.y, l.x, l.y) < ambientRadius(g) * 0.95) {
       k.seen = 2;
       g.rev++;
     }
+  }
+
+  if (g.flame === 'blue') for (const t of g.traps) if (t.seen <= 0.1 && dist(t.x, t.y, l.x, l.y) < ambientRadius(g) * 1.6) {
+    if (t.seen === 0) g.rev++;
+    t.seen = 1.5;
   }
 
   if (l.fuel <= 0) finish(g, 'dark');
@@ -190,6 +222,132 @@ function finish(g: GameState, why: LossReason): void {
   g.phase = why ? 'lost' : 'won';
   g.loss = why;
   g.events.push({ k: why ? 'lost' : 'won', why });
+}
+
+/* ---------- campfires ---------- */
+
+function openVote(g: GameState): void {
+  const pool = BOONS.map((_, i) => i).filter((i) => !g.boons.includes(i));
+  if (pool.length < 3) return;
+  const opts: number[] = [];
+  while (opts.length < 3) opts.push(pool.splice(Math.floor(rand(g) * pool.length), 1)[0]);
+  g.vote = { opts, t: VOTE_SECONDS, picks: {} };
+  g.shadows = g.shadows.filter((s) => s.plan === 'human');
+  g.events.push({ k: 'campfire' });
+}
+export function castVote(g: GameState, player: number, option: number): void {
+  if (g.vote && option >= 0 && option < 3 && g.players.some((p) => p.id === player)) g.vote.picks[player] = option;
+}
+function stepVote(g: GameState): void {
+  const v = g.vote!;
+  v.t -= DT;
+  // Echoes choose after a polite pause.
+  if (v.t < VOTE_SECONDS - 2) for (const p of g.players) if (p.bot && v.picks[p.id] === undefined) v.picks[p.id] = (p.id * 7 + g.seed + g.boons.length) % 3;
+  const voters = g.players.filter((p) => p.connected);
+  if (v.t > 0 && voters.some((p) => v.picks[p.id] === undefined)) return;
+  const count = [0, 1, 2].map((i) => Object.values(v.picks).filter((x) => x === i).length);
+  const best = Math.max(...count);
+  const tied = [0, 1, 2].filter((i) => count[i] === best);
+  g.vote = null;
+  takeBoon(g, v.opts[tied[Math.floor(rand(g) * tied.length)]], 'vote');
+}
+function takeBoon(g: GameState, i: number, from: 'vote' | 'relic'): void {
+  g.boons.push(i);
+  g.rev++;
+  if (BOONS[i].id === 'pockets') for (const p of g.players) p.flasks++;
+  g.events.push({ k: 'boon', n: i, from });
+}
+
+/* ---------- tricks of the light ---------- */
+
+/** The lantern leaves wet paint behind, and wet paint keeps people safe for a moment. */
+function dab(g: GameState): void {
+  const life = PAINT_SECONDS * (g.flame === 'green' ? 1.7 : 1);
+  g.paint = g.paint.filter((p) => g.t - p.t < life);
+  const last = g.paint.at(-1);
+  const l = g.lantern;
+  if (!last || dist(last.x, last.y, l.x, l.y) > 44 || g.t - last.t > 0.8) g.paint.push({ x: l.x, y: l.y, r: ambientRadius(g) * 0.72, t: g.t });
+  if (g.paint.length > 26) g.paint.shift();
+}
+
+export const flashCost = (g: GameView): number => FLASH_COST * (hasBoon(g, 'spark') ? 0.5 : 1);
+/** One great burst of light. It stuns everything near and frees whoever is held. */
+function flash(g: GameState, p: PlayerState): void {
+  const l = g.lantern;
+  const cost = flashCost(g);
+  if (g.flashCd > 0 || l.fuel < cost + 4) {
+    g.events.push({ k: 'refuse', p: p.id, x: p.x, y: p.y });
+    return;
+  }
+  if (!g.level.tutorial) l.fuel -= cost;
+  g.flashCd = FLASH_COOLDOWN;
+  for (const s of g.shadows) {
+    if (s.kind === 'frog' || dist(s.x, s.y, l.x, l.y) > FLASH_RADIUS) continue;
+    if (s.mode !== 'drag') {
+      s.mode = 'stun';
+      s.tm = s.plan === 'chase' ? 2 : 2.8;
+    }
+    s.hp -= s.kind === 'tallow' ? 0.15 : 0.7;
+  }
+  for (const q of g.players) if (q.held && dist(q.x, q.y, l.x, l.y) < FLASH_RADIUS) q.free = 1;
+  g.events.push({ k: 'flash', x: l.x, y: l.y });
+}
+
+/** Swaps the lantern's flame with the one in a bowl. */
+function dip(g: GameState, p: PlayerState): boolean {
+  const i = g.level.rooms.findIndex((q) => q.kind === 'bowl' && dist(q.x, q.y, p.x, p.y) < REACH + 6);
+  if (i < 0) return false;
+  [g.flame, g.bowls[i]] = [g.bowls[i], g.flame];
+  g.rev++;
+  g.events.push({ k: 'flame', p: p.id, x: p.x, y: p.y });
+  return true;
+}
+
+/** A lantern in flight goes straight through whatever is in the way, and it burns. */
+function burnThrough(g: GameState): void {
+  const l = g.lantern;
+  const comet = hasBoon(g, 'comet');
+  const reach = STRIKE_REACH * (comet ? 1.7 : 1);
+  for (const s of g.shadows) {
+    if (s.kind === 'frog' || l.hit.includes(s.id) || dist(s.x, s.y, l.x, l.y) > reach) continue;
+    l.hit.push(s.id);
+    s.hp -= s.kind === 'tallow' ? 0.25 : 1;
+    if (s.mode !== 'drag') {
+      s.mode = 'stun';
+      s.tm = (s.kind === 'tallow' ? 1.8 : 2.5) * (comet ? 1.6 : 1);
+    } else for (const p of g.players) if (p.held === s.id) p.free = 1;
+    g.events.push({ k: 'strike', x: s.x, y: s.y });
+  }
+  const b = g.boss;
+  if (g.level.boss === 'tallow' && b.mode === 'roam' && !l.hit.includes(-1) && dist(b.x, b.y, l.x, l.y) < 92) {
+    // He reaches for the light as it goes by, and remembers.
+    l.hit.push(-1);
+    b.p = Math.min(1, b.p + 0.34);
+    b.daze = 1.7;
+    g.events.push({ k: 'bossdaze', x: b.x, y: b.y });
+    if (b.p >= 1) wound(g, b);
+  }
+}
+
+/** Wisps are not helpless: they can get in a monster's way, and they can see what is hidden. */
+function haunt(g: GameState, p: PlayerState, pressed: number): void {
+  if (p.cd > 0) return;
+  if (pressed & BTN.ACT) {
+    const s = g.shadows.filter((q) => q.kind !== 'frog' && dist(q.x, q.y, p.x, p.y) < WISP_HAUNT).sort((a, b) => dist(a.x, a.y, p.x, p.y) - dist(b.x, b.y, p.x, p.y))[0];
+    if (!s) return;
+    if (s.mode !== 'drag') {
+      s.mode = 'stun';
+      s.tm = s.kind === 'tallow' ? 1.6 : 2.4;
+    } else for (const q of g.players) if (q.held === s.id) q.free += 0.45;
+    p.cd = WISP_COOLDOWN;
+    g.events.push({ k: 'haunt', p: p.id, x: s.x, y: s.y });
+  } else if (pressed & BTN.ABILITY) {
+    for (const k of g.pickups) if (!k.taken && dist(k.x, k.y, p.x, p.y) < 440) k.seen = 7;
+    for (const t of g.traps) if (dist(t.x, t.y, p.x, p.y) < 440) t.seen = 7;
+    g.rev++;
+    p.cd = WISP_COOLDOWN;
+    g.events.push({ k: 'chime', p: p.id, x: p.x, y: p.y });
+  }
 }
 
 /* ---------- lantern ---------- */
@@ -219,6 +377,7 @@ function throwLantern(g: GameState, p: PlayerState): void {
   l.holder = -1;
   l.beam = false;
   l.by = p.id;
+  l.hit = [];
   l.fromX = p.x;
   l.fromY = p.y;
   l.to = target ? target.id : -1;
@@ -242,6 +401,7 @@ function giveLantern(g: GameState, p: PlayerState): void {
 function stepLantern(g: GameState, burn: number): void {
   const l = g.lantern;
   if (l.mode === 'air') {
+    burnThrough(g);
     const to = l.to >= 0 ? g.players.find((q) => q.id === l.to) : undefined;
     if (to && awake(to)) {
       l.tx = to.x;
@@ -257,6 +417,7 @@ function stepLantern(g: GameState, burn: number): void {
         giveLantern(g, catcher);
         if (catcher.id !== l.by) {
           catcher.stats.catches++;
+          catcher.dash = DASH_SECONDS + (hasBoon(g, 'spring') ? 1.8 : 0);
           g.warmth = Math.min(WARMTH_MAX, g.warmth + 1);
           g.warmT = WARMTH_SECONDS;
           // Reaching for it at the right moment steadies the flame.
@@ -292,7 +453,7 @@ function stepLantern(g: GameState, burn: number): void {
   let rate = (FUEL_MAX / FUEL_SECONDS) * burn;
   if (l.beam) rate *= BEAM_BURN;
   if (l.mode === 'ground') rate *= 0.75;
-  if (g.region === 'library' && l.mode === 'ground' && tileAt(g.level, l.x, l.y) === 7) rate *= 1 + 1.2 * tideAt(g.region, g.t);
+  if (g.region === 'library' && l.mode === 'ground' && tileAt(g.level, l.x, l.y) === T.SHALLOW) rate *= 1 + 1.2 * tideAt(g.region, g.t);
   if (g.region === 'mountain') {
     const holder = g.players.find((p) => p.id === l.holder);
     if (!(holder && holder.shield > 0)) rate *= 1 + 0.5 * gustAt(g.region, g.level.seed, g.t).s;
@@ -377,9 +538,15 @@ function ability(g: GameState, p: PlayerState, bonus: number): void {
   } else if (p.role === 'warden') {
     for (const s of g.shadows) {
       if (dist(s.x, s.y, p.x, p.y) < WARD_RADIUS) {
+        if (s.kind === 'frog') continue;
+        if (s.mode === 'drag') {
+          for (const q of g.players) if (q.held === s.id) q.free = 1;
+          continue;
+        }
         s.mode = 'stun';
         s.tm = 2.2;
         s.hp -= s.kind === 'tallow' ? 0.12 : 0.45;
+        if (s.plan === 'human') continue;
         const a = Math.atan2(s.y - p.y, s.x - p.x);
         s.x += Math.cos(a) * 150;
         s.y += Math.sin(a) * 150;
@@ -420,7 +587,7 @@ function collect(g: GameState): void {
     for (const k of g.pickups) {
       if (k.taken || Math.abs(k.x - p.x) > PICKUP_RANGE || Math.abs(k.y - p.y) > PICKUP_RANGE) continue;
       if (k.kind === 'flask') {
-        if (p.flasks >= flaskCapacity(p.role, g.players.length)) continue;
+        if (p.flasks >= flaskCapacity(p.role, g.players.length) + (hasBoon(g, 'pockets') ? 1 : 0)) continue;
         p.flasks++;
         g.events.push({ k: 'flask', p: p.id, x: k.x, y: k.y });
       } else if (k.kind === 'plank') {
@@ -428,10 +595,13 @@ function collect(g: GameState): void {
         p.plank = true;
         k.seen = -1 - p.id;
         g.events.push({ k: 'plank', p: p.id, x: k.x, y: k.y });
+      } else if (k.kind === 'relic') {
+        const pool = BOONS.map((_, i) => i).filter((i) => !g.boons.includes(i));
+        if (pool.length) takeBoon(g, pool[Math.floor(rand(g) * pool.length)], 'relic');
       } else {
         g.memories++;
         p.stats.memories++;
-        g.events.push({ k: 'memory', p: p.id, x: k.x, y: k.y, n: g.level.pickups[k.i].section });
+        g.events.push({ k: 'memory', p: p.id, x: k.x, y: k.y, n: g.level.pickups[k.i].note });
       }
       k.taken = true;
       g.rev++;
@@ -468,7 +638,7 @@ function stepLight(g: GameState): void {
     if (!p.connected) continue;
     if (p.wisp) {
       if (dist(p.hx, p.hy, g.lantern.x, g.lantern.y) < ambientRadius(g) || inBeam(g, p.hx, p.hy, 10)) {
-        p.revive += DT / REVIVE_SECONDS;
+        p.revive += (DT / REVIVE_SECONDS) * (g.flame === 'green' ? 2 : 1) * (hasBoon(g, 'strong') ? 2 : 1);
         if (p.revive >= 1) {
           p.wisp = false;
           p.revive = 0;
@@ -484,7 +654,7 @@ function stepLight(g: GameState): void {
       } else p.revive = Math.max(0, p.revive - DT / 6);
       continue;
     }
-    if (p.lit) p.fade = Math.max(0, p.fade - DT / RECOVER_SECONDS);
+    if (p.lit) p.fade = Math.max(0, p.fade - (DT / RECOVER_SECONDS) * (g.flame === 'green' ? 2 : 1));
     else p.fade += DT / ((p.role === 'moth' ? MOTH_FADE_SECONDS : FADE_SECONDS) * (opening(g) ? FIRST_FADE : 1));
     if (p.fade >= 1) {
       if (g.level.tutorial) {
@@ -497,7 +667,7 @@ function stepLight(g: GameState): void {
 }
 
 /** A keeper loses the last of their colour and becomes a wisp. */
-function fall(g: GameState, p: PlayerState): void {
+export function fall(g: GameState, p: PlayerState): void {
   p.fade = 1;
   p.wisp = true;
   p.hx = p.x;
@@ -522,6 +692,16 @@ function solve(g: GameState, i: number): void {
   for (const p of g.players) p.grab = false;
   const d = g.level.obstacles[i];
   g.events.push({ k: 'solved', o: i, x: d.x, y: d.y });
+  if (d.kind === 'chase') {
+    // The gate slams between him and them.
+    g.shadows = g.shadows.filter((s) => s.kind !== 'tallow');
+    if (g.hunter) g.hunter.hide = 14;
+    g.nextHunt = g.t + 75;
+    g.events.push({ k: 'escaped', x: d.x, y: d.y });
+  }
+  // Every other gate has a campfire behind it.
+  const done = g.obstacles.filter((q) => q.solved).length;
+  if (!g.level.tutorial && done % 2 === 0 && done < g.obstacles.length) openVote(g);
 }
 
 /** The heavy object only budges when two keepers lift together. */
@@ -628,9 +808,78 @@ function stepObstacles(g: GameState, crank: number): void {
       if (p) g.rev++;
       break;
     }
+    case 'code': {
+      // The stones only answer while somebody else is reading the tablet aloud.
+      const reader = g.players.find((q) => awake(q) && q.acting && dist(q.x, q.y, def.stations[0].x, def.stations[0].y) < 62);
+      const was = o.fed;
+      o.fed = !!reader;
+      if (was !== o.fed) g.rev++;
+      o.on = o.on.map((v, i) => (i === 0 ? !!reader : v));
+      if (!reader) break;
+      const step = Math.round(o.progress * def.code.length);
+      for (const p of g.players) {
+        if (p === reader || !awake(p) || p.actAt !== g.t) continue;
+        const i = def.stations.findIndex((s, k) => k > 0 && dist(p.x, p.y, s.x, s.y) < 46);
+        if (i < 0) continue;
+        if (def.code[step] === i - 1) {
+          o.on[i] = true;
+          o.progress = (step + 1) / def.code.length;
+          g.events.push({ k: 'press', p: p.id, x: p.x, y: p.y, n: i });
+        } else {
+          o.on = o.on.map(() => false);
+          o.progress = 0;
+          g.events.push({ k: 'wrong', p: p.id, x: p.x, y: p.y, n: i });
+        }
+        g.rev++;
+        break;
+      }
+      break;
+    }
+    case 'chain': {
+      const font = def.stations[0];
+      const l = g.lantern;
+      const ready = l.mode === 'held' && dist(l.x, l.y, font.x, font.y) < 58;
+      o.on = [ready];
+      const links = ready ? chainFrom(g, l.holder) : [];
+      const last = links.length ? g.players.find((p) => p.id === links[links.length - 1])! : null;
+      const whole = !!last && links.some((id) => { const p = g.players.find((q) => q.id === id)!; return dist(p.x, p.y, def.seals[0].x, def.seals[0].y) < CHAIN_REACH; });
+      o.fed = whole;
+      o.progress = clamp(o.progress + (whole ? DT / 3.5 : -DT / 3), 0, 1);
+      break;
+    }
+    case 'chimes': {
+      const window = 0.85;
+      def.stations.forEach((s, i) => {
+        const p = g.players.find((q) => awake(q) && q.actAt === g.t && dist(q.x, q.y, s.x, s.y) < 58);
+        if (!p) return;
+        o.rung[i] = g.t;
+        g.events.push({ k: 'press', p: p.id, x: s.x, y: s.y, n: i });
+      });
+      o.on = o.rung.map((t) => g.t - t < window);
+      if (o.on.every(Boolean)) {
+        o.rung = o.rung.map(() => -9);
+        o.progress = Math.min(1, o.progress + 0.334);
+        g.events.push({ k: 'chime', p: -1, x: def.x, y: def.y });
+      }
+      break;
+    }
+    case 'chase':
+      if (o.fed && safeHome(g)) o.progress += DT / 0.5;
+      break;
   }
   if (o.progress >= 1) solve(g, cur);
   else if (o.progress !== before || on !== o.on.join()) g.rev++;
+}
+
+/** Everyone the light can reach by passing from hand to hand, starting with the holder. */
+export function chainFrom(g: GameView, start: number): number[] {
+  const out = [start];
+  for (let i = 0; i < out.length; i++) {
+    const a = g.players.find((p) => p.id === out[i]);
+    if (!a) continue;
+    for (const p of g.players) if (awake(p) && !p.held && !out.includes(p.id) && dist(a.x, a.y, p.x, p.y) < CHAIN_REACH) out.push(p.id);
+  }
+  return out;
 }
 
 /* ---------- shadows ---------- */
@@ -641,7 +890,7 @@ function stepShadows(g: GameState, cap: number, every: number, fear: number): vo
   const progress = currentObstacle(g) / Math.max(1, g.obstacles.length);
   if (g.t >= g.nextShadow && alive.length && !(opening(g) && g.t < FIRST_CALM_SECONDS)) {
     g.nextShadow = g.t + every * (1.15 - 0.4 * progress) * (0.8 + rand(g) * 0.5);
-    if (g.shadows.filter((s) => s.kind !== 'tallow').length < cap) {
+    if (g.shadows.filter((s) => s.kind !== 'tallow').length < cap && !(g.level.obstacles[currentObstacle(g)]?.kind === 'chase')) {
       const near = alive[Math.floor(rand(g) * alive.length)];
       for (let k = 0; k < 8; k++) {
         const a = rand(g) * Math.PI * 2;
@@ -650,7 +899,7 @@ function stepShadows(g: GameState, cap: number, every: number, fear: number): vo
         if (isLit(g, x, y)) continue;
         const mask = !opening(g) && !g.shadows.some((s) => s.kind === 'mimic') && rand(g) < 0.17 * g.level.omen.mimic;
         const kind = mask ? 'mimic' : rand(g) < 0.45 + (l.mode === 'ground' ? 0.2 : 0) ? 'snuffer' : 'stalker';
-        g.shadows.push({ id: g.nextId++, kind, x, y, hp: 1, mode: 'prowl', tm: 0, a, cool: mask ? 2 : 5 + rand(g) * 5, skin: mask ? disguise(g, near) : -1 });
+        g.shadows.push({ id: g.nextId++, kind, x, y, hp: 1, mode: 'prowl', tm: 0, a, cool: mask ? 2 : 5 + rand(g) * 5, skin: mask ? disguise(g, near) : -1, plan: 'none' });
         break;
       }
     }
@@ -658,6 +907,11 @@ function stepShadows(g: GameState, cap: number, every: number, fear: number): vo
   const r = ambientRadius(g) * fear;
   for (const s of g.shadows) {
     if (s.kind === 'tallow') continue;
+    if (s.kind === 'frog') {
+      if (!stepFrog(g, s)) s.hp = -9;
+      continue;
+    }
+    if (g.flame === 'red' && dist(s.x, s.y, l.x, l.y) < ambientRadius(g) * 1.05) s.hp -= DT * 0.32;
     s.tm -= DT;
     s.cool -= DT;
     if (inBeam(g, s.x, s.y, 20)) {
@@ -686,6 +940,7 @@ function stepShadows(g: GameState, cap: number, every: number, fear: number): vo
   const before = g.shadows.length;
   g.shadows = g.shadows.filter((s) => {
     if (s.kind === 'tallow') return true;
+    if (s.kind === 'frog' && s.hp <= 0) return false;
     if (s.hp <= 0) {
       const h = g.players.find((p) => p.id === l.holder);
       if (h) h.stats.banished++;
@@ -716,8 +971,24 @@ function stepMimic(g: GameState, s: ShadowState, dl: number, away: number, r: nu
     }
   }
   if (!prey) return orbit(s, dl, away, r * 1.3, 90);
-  go(s, Math.atan2(prey.y - s.y, prey.x - s.x), bd < 130 ? 150 : 104);
-  if (bd < 36 && prey.shield <= 0) {
+  if (s.mode === 'windup') {
+    // The face opens. There is just time to jump away.
+    if (s.tm > 0) return;
+    if (bd > 78) {
+      s.mode = 'prowl';
+      s.cool = 4;
+      return;
+    }
+  } else {
+    go(s, Math.atan2(prey.y - s.y, prey.x - s.x), bd < 130 ? 150 : 104);
+    if (bd < 52 && prey.shield <= 0) {
+      s.mode = 'windup';
+      s.tm = 0.55;
+      g.events.push({ k: 'unmask', p: prey.id, x: s.x, y: s.y });
+    }
+    return;
+  }
+  if (prey.shield <= 0) {
     prey.held = s.id;
     prey.free = 0;
     prey.grab = false;
@@ -758,14 +1029,15 @@ function stepHeld(g: GameState): void {
     }
     p.fade += DT * 0.03;
     const helpers = g.players.filter((q) => q.id !== p.id && awake(q) && !q.held && q.acting && dist(q.x, q.y, p.x, p.y) < REACH + 8);
-    p.free += (DT / FREE_SECONDS) * helpers.length;
-    if (p.held < 0 && (dist(p.x, p.y, g.lantern.x, g.lantern.y) < ambientRadius(g) || inBeam(g, p.x, p.y, 14))) p.free += DT / FREE_SECONDS;
+    const by2 = by?.kind === 'tallow' ? 0.8 : 1;
+    p.free += (DT / FREE_SECONDS) * helpers.length * (hasBoon(g, 'strong') ? 2 : 1) * by2;
+    if ((p.held < 0 || by?.kind === 'tallow') && (dist(p.x, p.y, g.lantern.x, g.lantern.y) < ambientRadius(g) || inBeam(g, p.x, p.y, 14))) p.free += (DT / FREE_SECONDS) * (by ? 0.3 : 1);
     if (p.free < 1) continue;
     helpers.forEach((q) => q.stats.freed++);
     p.held = 0;
     p.free = 0;
     p.shield = Math.max(p.shield, 1.4);
-    if (by) {
+    if (by && by.kind !== 'tallow') {
       by.hp -= 0.55;
       by.mode = 'flee';
       by.tm = 3;
@@ -775,66 +1047,6 @@ function stepHeld(g: GameState): void {
   }
 }
 
-/* ---------- Tallow ---------- */
-
-export function hunter(g: GameView): ShadowState | undefined {
-  return g.shadows.find((s) => s.kind === 'tallow');
-}
-/** Does this keeper have eyes on him? */
-export function watches(p: PlayerState, s: Pt): boolean {
-  return awake(p) && !p.held && dist(p.x, p.y, s.x, s.y) < WATCH_RANGE && Math.abs(angleDiff(Math.atan2(s.y - p.y, s.x - p.x), p.aim)) < WATCH_HALF;
-}
-
-/** He is never fought, only watched. He takes at most one keeper before he leaves. */
-function stepHunt(g: GameState): void {
-  const alive = g.players.filter(awake);
-  const s = hunter(g);
-  if (!s) {
-    if (g.t < g.nextHunt) return;
-    if (alive.length < 2 || g.boss.mode !== 'sleep' || opening(g) || currentObstacle(g) >= g.obstacles.length) {
-      g.nextHunt = g.t + 12;
-      return;
-    }
-    const near = alive[Math.floor(rand(g) * alive.length)];
-    const a = rand(g) * Math.PI * 2;
-    const x = clamp(near.x + Math.cos(a) * 520, TILE * 2, (g.level.w - 2) * TILE);
-    const y = clamp(near.y + Math.sin(a) * 520, TILE * 2, (g.level.h - 2) * TILE);
-    g.shadows.push({ id: g.nextId++, kind: 'tallow', x, y, hp: 1, mode: 'windup', tm: 3.6, a: a + Math.PI, cool: HUNT_SECONDS, skin: -1 });
-    g.hunts++;
-    g.events.push({ k: 'hush', x, y });
-    return;
-  }
-  const leave = (k: 'hushend' | 'sent') => {
-    g.shadows = g.shadows.filter((q) => q !== s);
-    g.nextHunt = g.t + (95 + rand(g) * 45) * g.level.omen.hunt;
-    g.events.push({ k, x: s.x, y: s.y });
-  };
-  s.tm -= DT;
-  s.cool -= DT;
-  if (s.cool <= 0) return leave('hushend');
-  if ((s.mode === 'windup' || s.mode === 'stun') && s.tm > 0) return;
-  const beamed = inBeam(g, s.x, s.y, 22);
-  if (beamed || alive.some((p) => watches(p, s))) {
-    s.mode = 'watched';
-    if (beamed) s.hp -= DT / 5;
-    if (s.hp <= 0) {
-      g.lantern.fuel = Math.min(FUEL_MAX, g.lantern.fuel + 12);
-      leave('sent');
-    }
-    return;
-  }
-  s.mode = 'prowl';
-  const prey = [...alive].sort((p, q) => dist(p.x, p.y, s.x, s.y) - dist(q.x, q.y, s.x, s.y))[0];
-  if (!prey) return leave('hushend');
-  const lit = dist(s.x, s.y, g.lantern.x, g.lantern.y) < ambientRadius(g);
-  const pace = [138, 138, 138, 156, 172][Math.min(4, g.players.length)] + Math.min(4, g.hunts) * 6;
-  go(s, Math.atan2(prey.y - s.y, prey.x - s.x), lit ? pace * 0.6 : pace);
-  if (dist(prey.x, prey.y, s.x, s.y) < 32 && prey.shield <= 0) {
-    g.events.push({ k: 'taken', p: prey.id, x: prey.x, y: prey.y });
-    fall(g, prey);
-    leave('hushend');
-  }
-}
 function go(s: ShadowState, a: number, v: number): void {
   s.x += Math.cos(a) * v * DT;
   s.y += Math.sin(a) * v * DT;
@@ -934,6 +1146,7 @@ function wound(g: GameState, b: BossState): void {
   if (b.round >= 3) {
     b.mode = 'gone';
     g.shadows = [];
+    if (g.hunter) g.hunter.hide = 1e6;
   } else {
     b.mode = g.level.boss === 'eel' ? 'under' : 'roam';
     b.tm = 4;
@@ -950,6 +1163,7 @@ function stepBoss(g: GameState): void {
     if (currentObstacle(g) >= g.obstacles.length && alive.some((p) => dist(p.x, p.y, ar.x, ar.y) < ar.r * 0.92)) {
       b.mode = lv.boss === 'eel' ? 'under' : 'roam';
       b.tm = 5;
+      if (lv.boss === 'master') callMarks(g, b, 0.7);
       g.events.push({ k: 'bosswake', x: b.x, y: b.y });
     }
     return;
@@ -974,7 +1188,37 @@ function stepBoss(g: GameState): void {
     return;
   }
 
-  if (lv.boss === 'stag') {
+  if (lv.boss === 'master') {
+    // The Ringmaster calls two marks at a time. Two different keepers must be standing on them.
+    prowl(g, b, 74 * rage);
+    if (b.ma[0] === b.ma[1] || b.tm <= 0) {
+      if (b.ma[0] !== b.ma[1]) {
+        b.p = Math.max(0, b.p - 0.17);
+        g.events.push({ k: 'bosscharge', x: b.x, y: b.y });
+      }
+      callMarks(g, b, rage);
+    }
+    const two = [lv.bossStations[b.ma[0]], lv.bossStations[b.ma[1]]];
+    b.on = fill(g, two, 50, false);
+    if (b.on.every(Boolean)) {
+      b.p = Math.min(1, b.p + 0.34);
+      g.events.push({ k: 'chime', p: -1, x: b.x, y: b.y });
+      if (b.p >= 1) return wound(g, b);
+      callMarks(g, b, rage);
+    }
+    strike(g, b, alive, 0.6);
+  } else if (lv.boss === 'tallow') {
+    // The last keeper. Watch him, and throw the light to each other past him.
+    b.daze = Math.max(0, b.daze - DT);
+    const near = [...alive].sort((p, q) => dist(p.x, p.y, b.x, b.y) - dist(q.x, q.y, b.x, b.y))[0];
+    b.on = [alive.some((p) => watches(p, b)), false];
+    if (near && b.daze <= 0 && !b.on[0]) {
+      b.a = Math.atan2(near.y - b.y, near.x - b.x);
+      b.x += Math.cos(b.a) * 118 * rage * DT;
+      b.y += Math.sin(b.a) * 118 * rage * DT;
+    }
+    strike(g, b, alive, 0.7);
+  } else if (lv.boss === 'stag') {
     if (b.mode === 'charge') {
       b.x += Math.cos(b.a) * 430 * rage * DT;
       b.y += Math.sin(b.a) * 430 * rage * DT;
@@ -1032,11 +1276,16 @@ function stepBoss(g: GameState): void {
       if (b.tm <= 0) {
         b.tm = 13 / rage;
         if (g.shadows.length < 5) {
-          g.shadows.push({ id: g.nextId++, kind: 'snuffer', x: b.x, y: b.y, hp: 0.7, mode: 'prowl', tm: 0, a: 0, cool: 3, skin: -1 });
+          g.shadows.push({ id: g.nextId++, kind: 'snuffer', x: b.x, y: b.y, hp: 0.7, mode: 'prowl', tm: 0, a: 0, cool: 3, skin: -1, plan: 'none' });
         }
       }
     }
   }
+}
+function callMarks(g: GameState, b: BossState, rage: number): void {
+  const a = Math.floor(rand(g) * 4);
+  b.ma = [a, (a + 1 + Math.floor(rand(g) * 3)) % 4];
+  b.tm = 9.5 / rage;
 }
 function prowl(g: GameState, b: BossState, v: number): void {
   const ar = g.level.arena;
@@ -1082,15 +1331,16 @@ function stepBeacon(g: GameState): void {
 
 /* ---------- results ---------- */
 
-export interface RunResult { won: boolean; region: Region; seconds: number; memories: number; fuel: number; solved: number; score: number; stars: number }
+export interface RunResult { won: boolean; region: Region; seconds: number; memories: number; fuel: number; solved: number; score: number; stars: number; total: number }
 export function summarize(g: GameView & { region: Region }): RunResult {
   const won = g.phase === 'won';
   const solved = g.obstacles.filter((o) => o.solved).length;
   const revives = g.players.reduce((a, p) => a + p.stats.revives, 0);
   const seconds = Math.round(g.t);
+  const total = g.obstacles.length;
   const score = Math.round(
     solved * 300 + g.boss.round * 400 + g.memories * 250 + revives * 60 + (won ? 2500 + Math.max(0, 1200 - seconds) * 2 + g.lantern.fuel * 8 : 0),
   );
   const stars = won ? 1 + (g.memories >= 3 ? 1 : 0) + (seconds < 840 ? 1 : 0) : 0;
-  return { won, region: g.region, seconds, memories: g.memories, fuel: Math.round(g.lantern.fuel), solved, score: Math.round(score * g.level.omen.score), stars };
+  return { won, region: g.region, seconds, memories: g.memories, fuel: Math.round(g.lantern.fuel), solved, score: Math.round(score * g.level.omen.score), stars, total };
 }

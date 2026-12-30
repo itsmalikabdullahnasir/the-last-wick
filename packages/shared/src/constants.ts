@@ -1,5 +1,5 @@
 /** Tunable game rules. Everything here is shared by the server, the client's prediction and the tests. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 export const TILE = 48;
 export const ROWS = 26;
@@ -55,6 +55,25 @@ export const TRAP_REACH = 25;
 /** Lifting a caught friend free: seconds with help, and presses alone. */
 export const FREE_SECONDS = 0.9;
 export const FREE_PRESS = 0.08;
+/** Speed after catching a throw. */
+export const DASH_SECONDS = 2;
+export const DASH_SPEED = 1.5;
+export const DASH_HOLDER = 1.25;
+/** Fresh paint keeps a keeper safe for this long after the light has moved on. */
+export const PAINT_SECONDS = 4;
+export const FLASH_COST = 16;
+export const FLASH_RADIUS = 340;
+export const FLASH_COOLDOWN = 11;
+export const STRIKE_REACH = 48;
+/** How long Tallow drags somebody before the dark has them. */
+export const DRAG_SECONDS = 8;
+export const DRAG_SPEED = 76;
+export const FOLLOW_SECONDS = 15;
+export const WISP_HAUNT = 150;
+export const WISP_COOLDOWN = 6;
+export const CHAIN_REACH = 172;
+export const VOTE_SECONDS = 15;
+
 export const WARMTH_MAX = 5;
 export const WARMTH_SECONDS = 24;
 
@@ -70,14 +89,14 @@ export const EMBER_THROW_RANGE = 400;
 export const ROLES = ['ember', 'weaver', 'warden', 'moth'] as const;
 export type Role = (typeof ROLES)[number];
 
-export const REGIONS = ['forest', 'library', 'mountain'] as const;
+export const REGIONS = ['forest', 'library', 'mountain', 'carnival', 'cellar'] as const;
 export type Region = (typeof REGIONS)[number];
 
 export const ABILITY_COOLDOWN: Record<Role, number> = { ember: 1.2, weaver: 14, warden: 9, moth: 12 };
 
 export const EMOTES = ['cheer', 'thanks', 'sorry', 'laugh'] as const;
 export type Emote = (typeof EMOTES)[number];
-export const PINGS = ['here', 'danger', 'fuel', 'help', 'throw', 'wait'] as const;
+export const PINGS = ['here', 'danger', 'fuel', 'help', 'throw', 'wait', 'behind'] as const;
 export type PingKind = (typeof PINGS)[number];
 
 export const BTN = { ACT: 1, ABILITY: 2, BEAM: 4, THROW: 8, DROP: 16 } as const;
@@ -160,6 +179,13 @@ export function tideAt(region: Region, t: number): number {
   if (p < 0.55) return (p - 0.45) * 10;
   if (p < 0.9) return 1;
   return (1 - p) * 10;
+}
+
+/** Hushed Carnival: moving floors push one way, rest, then push the other. */
+export function beltAt(t: number, row: number): number {
+  const p = (t % 12) / 12;
+  const s = p < 0.42 ? 1 : p < 0.5 ? 0 : p < 0.92 ? -1 : 0;
+  return s * (row % 2 ? 1 : -1);
 }
 
 /** Glass Mountain: strength 0..1 and direction of the current gust. */

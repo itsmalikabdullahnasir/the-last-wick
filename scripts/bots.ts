@@ -1,8 +1,8 @@
 /**
  * Plays real runs over the network with bot keepers, to test a deployed or local stack end to end.
- *   tsx scripts/bots.ts --web https://... --rt https://... --n 3 --region forest [--lose] [--room CODE] [--seconds 60] [--drop]
+ *   tsx scripts/bots.ts --web https://... --rt https://... --n 3 --region forest [--lose] [--room CODE] [--seconds 60] [--drop] [--hunt]
  */
-import { Bot, PROTOCOL_VERSION, applySnapshot, createGame, packCmd, type Cmd, type GameView, type Region, type ServerMsg } from '../packages/shared/src/index';
+import { Bot, HunterBot, PROTOCOL_VERSION, applySnapshot, createGame, packCmd, type Cmd, type GameView, type Region, type ServerMsg } from '../packages/shared/src/index';
 
 const arg = (k: string, d = '') => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : (process.argv[i + 1]?.startsWith('--') || !process.argv[i + 1] ? 'true' : process.argv[i + 1]); };
 const WEB = arg('web', 'http://127.0.0.1:3100');
@@ -11,8 +11,10 @@ const N = Number(arg('n', '2'));
 const region = arg('region', 'forest') as Region;
 const lose = arg('lose') === 'true';
 const drop = arg('drop') === 'true';
+/** The last client plays Tallow. */
+const hunt = arg('hunt') === 'true';
 const limit = Number(arg('seconds', '900')) * 1000;
-const tag = `${region} n=${N}${lose ? ' lose' : ''}${drop ? ' drop' : ''}`;
+const tag = `${region} n=${N}${lose ? ' lose' : ''}${drop ? ' drop' : ''}${hunt ? ' hunt' : ''}`;
 
 interface Client { ws: WebSocket; you: number; rk: string; view: GameView | null; over: Extract<ServerMsg, { t: 'over' }> | null; ready: Promise<void> }
 const gaps: number[] = [];
@@ -29,14 +31,14 @@ function open(code: string, tok: string, i: number, rk: string | null = null): C
   const ws = new WebSocket(`${RT.replace(/^http/, 'ws')}/rooms/${code}/ws`, { headers: { Origin: WEB } } as unknown as string[]);
   const c: Client = { ws, you: -1, rk: '', view: null, over: null, ready: Promise.resolve() };
   c.ready = new Promise((ok, no) => {
-    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token: tok, name: `Test ${'ABCD'[i]}`, rk, soft: false, skin: 'plain' }));
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token: tok, name: `Test ${'ABCD'[i]}`, rk, soft: false, skin: 'plain', hat: 'none' }));
     ws.onerror = () => no(new Error('socket'));
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data as string) as ServerMsg;
       if (i === 0) bytes += (e.data as string).length;
       if (m.t === 'welcome') { c.you = m.you; c.rk = m.rk; ok(); }
       else if (m.t === 'err') no(new Error(m.code));
-      else if (m.t === 'start') c.view = createGame(m.region, m.seed, m.seats);
+      else if (m.t === 'start') c.view = createGame(m.region, m.seed, m.seats, undefined, m.hunter);
       else if (m.t === 's' && c.view) {
         applySnapshot(c.view, m.d);
         if (i === 0) { const now = performance.now(); if (last) gaps.push(now - last); last = now; }
@@ -53,12 +55,15 @@ const toks = await Promise.all(Array.from({ length: N }, token));
 const cs: Client[] = [];
 for (let i = 0; i < N; i++) { const c = open(code, toks[i], i); await c.ready; cs.push(c); }
 if (!arg('room')) cs[0].ws.send(JSON.stringify({ t: 'region', region }));
+if (hunt) cs[N - 1].ws.send(JSON.stringify({ t: 'tallow', on: true }));
 await wait(200);
 cs.forEach((c) => c.ws.send(JSON.stringify({ t: 'ready', ready: true })));
 while (cs.some((c) => !c.view)) { await wait(100); if (Date.now() - t0 > 60_000) throw new Error('never started'); }
 console.log(`[${tag}] room ${code} seed ${cs[0].view!.level.seed} started`);
 
-const bots = cs.map((c) => new Bot(c.you));
+const bots = cs.map((c) => (c.view!.hunter?.id === c.you ? new HunterBot() : new Bot(c.you)));
+if (hunt && !cs[0].view!.hunter) throw new Error('nobody became Tallow');
+let votes = 0;
 const seq = cs.map(() => 1);
 const prev: (Cmd | null)[] = cs.map(() => null);
 const queue: Cmd[][] = cs.map(() => []);
@@ -66,6 +71,7 @@ let dropped = false;
 const loop = setInterval(() => {
   cs.forEach((c, i) => {
     if (!c.view || c.ws.readyState !== WebSocket.OPEN || c.over) return;
+    if (c.view.vote && c.view.vote.picks[c.you] === undefined && c.view.tick % 20 === 0 && c.view.hunter?.id !== c.you) { c.ws.send(JSON.stringify({ t: 'vote', i: i % 3 })); votes++; }
     const cmd = bots[i].think(c.view);
     if (lose) { cmd.mx = i ? Math.cos(i * 2) : 0; cmd.my = i ? Math.sin(i * 2) : 0; cmd.btn = 0; }
     cmd.seq = seq[i]++;
@@ -103,6 +109,6 @@ const v = cs[0].view!;
 const o = cs.find((c) => c.over)?.over;
 gaps.sort((a, b) => a - b);
 const q = (k: number) => gaps[Math.floor(gaps.length * k)]?.toFixed(0);
-console.log(`[${tag}] ${o ? (o.result.won ? 'WON' : `LOST (${o.why})`) : 'STOPPED'} t=${v.t.toFixed(0)}s wall=${((Date.now() - t0) / 1000).toFixed(0)}s save=${o?.save} score=${o?.result.score} | snapshot gap ms p50=${q(0.5)} p95=${q(0.95)} p99=${q(0.99)} max=${q(0.9999)} | sent ${sent} msgs | ${(bytes / 1024 / Math.max(1, v.t)).toFixed(1)} KB/s per client`);
+console.log(`[${tag}] ${o ? (o.result.won ? 'WON' : `LOST (${o.why})`) : 'STOPPED'} t=${v.t.toFixed(0)}s wall=${((Date.now() - t0) / 1000).toFixed(0)}s save=${o?.save} votes=${votes} gifts=${v.boons.length}${o?.hunter ? ` caught=${o.hunter.caught}` : ''} score=${o?.result.score} | snapshot gap ms p50=${q(0.5)} p95=${q(0.95)} p99=${q(0.99)} max=${q(0.9999)} | sent ${sent} msgs | ${(bytes / 1024 / Math.max(1, v.t)).toFixed(1)} KB/s per client`);
 cs.forEach((c) => c.ws.close());
 process.exit(o && o.result.won !== lose ? 0 : 1);

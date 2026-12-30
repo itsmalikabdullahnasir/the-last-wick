@@ -1,4 +1,4 @@
-import { PLAYER_HALF, TILE, gustAt, lightRadius, tideAt } from './constants';
+import { PLAYER_HALF, TILE, beltAt, gustAt, lightRadius, tideAt } from './constants';
 import { T, type Level } from './level';
 
 export interface Body { x: number; y: number; vx: number; vy: number }
@@ -34,8 +34,6 @@ export function tileBlocked(env: MoveEnv, c: number, r: number, mode: Mode): boo
       return !env.solved[lv.owner[k]];
     case T.STONES:
       return mode !== 'walk' && !env.solved[lv.owner[k]];
-    case T.BRAMBLE:
-      return Math.hypot((c + 0.5) * TILE - env.lx, (r + 0.5) * TILE - env.ly) > lightRadius(env.fuel) * 0.95;
     default:
       return false;
   }
@@ -97,7 +95,9 @@ export function stepBody(env: MoveEnv, b: Body, mx: number, my: number, speed: n
     const t = tileAt(env.level, b.x, b.y);
     if (t === T.SHALLOW) sp *= 1 - 0.42 * tideAt(env.level.region, env.t);
     else if (t === T.ICE) grip = 2.4;
-    else if (t === T.BRAMBLE) sp *= 0.8;
+    // Thorns curl away from the light. In the dark they can still be pushed through, slowly.
+    else if (t === T.BRAMBLE) sp *= Math.hypot(b.x - env.lx, b.y - env.ly) > lightRadius(env.fuel) * 0.95 ? 0.3 : 0.85;
+    else if (t === T.WAX && Math.hypot(b.x - env.lx, b.y - env.ly) > lightRadius(env.fuel) * 0.8) sp *= 0.5;
   }
   const k = 1 - Math.exp(-grip * dt);
   b.vx += (mx * sp - b.vx) * k;
@@ -106,6 +106,7 @@ export function stepBody(env: MoveEnv, b: Body, mx: number, my: number, speed: n
   if (Math.abs(b.vy) < 0.5 && my === 0) b.vy = 0;
   let dx = b.vx * dt;
   let dy = b.vy * dt;
+  if (mode !== 'wisp' && tileAt(env.level, b.x, b.y) === T.BELT) dx += beltAt(env.t, Math.floor(b.y / TILE)) * 62 * dt;
   if (mode !== 'wisp' && !shielded) {
     const g = gustAt(env.level.region, env.level.seed, env.t);
     if (g.s > 0.05 && !sheltered(env.level, b.x, b.y, g.a)) {

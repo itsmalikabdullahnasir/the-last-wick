@@ -11,7 +11,7 @@ export default async function Page() {
   let boards: Record<Region, Entry[]> | null = null;
   try {
     const all = await Promise.all(REGIONS.map((r) => topRuns(r)));
-    boards = { forest: all[0], library: all[1], mountain: all[2] };
+    boards = Object.fromEntries(REGIONS.map((r, i) => [r, all[i]])) as Record<Region, Entry[]>;
   } catch (e) {
     console.error('Ledger unavailable', e);
   }

@@ -184,12 +184,127 @@ function cairn(ctx: Ctx, r: Rnd): void {
   for (let i = 0; i < 3; i++) shape(ctx, poly([[8 + i * 8, y - 14], [14 + i * 8, y - 14], [11 + i * 8, y - 4]], r, 1), ['#e8556a', '#f7c65b', '#5fa9c9'][i], r, { line: 1.1, blooms: 0 });
 }
 
+/* ---------- carnival ---------- */
+
+function tent(ctx: Ctx, r: Rnd): void {
+  const c = pick(r, ['#b8362f', '#2b7f86', '#d9982b']);
+  const h = 118 + r() * 30;
+  shape(ctx, [[-62, 0], [-56, -48], [-66, -56], [-30, -h * 0.78], [0, -h], [30, -h * 0.78], [66, -56], [56, -48], [62, 0], [0, 5]], '#f2e6c9', r, { line: 3.2, shade: '#8a6a58', blooms: 6 });
+  for (const k of [-0.72, 0, 0.72]) {
+    trace(ctx, poly([[k * 62 - 9, 0], [k * 60 - 9, -54], [k * 4 - 1, -h + 3], [k * 4 + 1, -h + 3], [k * 60 + 9, -54], [k * 62 + 9, 0]], r, 1));
+    ctx.fillStyle = rgba(c, 0.88);
+    ctx.fill();
+  }
+  ink(ctx, [[-66, -56], [-44, -47], [-22, -57], [0, -47], [22, -57], [44, -47], [66, -56]], 2.8, r);
+  ink(ctx, [[-62, 0], [-56, -48], [-66, -56], [-30, -h * 0.78], [0, -h], [30, -h * 0.78], [66, -56], [56, -48], [62, 0]], 3, r, { taper: false });
+  ink(ctx, [[0, -h], [1, -h - 18]], 3, r);
+  shape(ctx, [[1, -h - 18], [20, -h - 13], [2, -h - 7]], '#f2b233', r, { line: 1.8, blooms: 0 });
+}
+function booth(ctx: Ctx, r: Rnd): void {
+  shape(ctx, poly([[-36, 0], [-34, -96], [34, -98], [36, 0]], r, 2), '#2b7f86', r, { line: 3.2, shade: '#123c48', blooms: 5 });
+  shape(ctx, poly([[-23, -46], [-22, -82], [22, -83], [23, -46]], r, 1.5), '#20222e', r, { line: 2.4, blooms: 1 });
+  shape(ctx, poly([[-44, -92], [-36, -122], [36, -124], [44, -93]], r, 2), '#d8442a', r, { line: 3, shade: '#6a1d1a' });
+  shape(ctx, poly([[-28, -44], [28, -45], [31, -36], [-31, -35]], r, 1), '#e9c186', r, { line: 2.4 });
+  for (let i = -3; i <= 3; i++) shape(ctx, blob(i * 12, -92, 4.4, 4.4, r, 0.05, 8), '#ffe39a', r, { line: 1.3, blooms: 0 });
+}
+function horse(ctx: Ctx, r: Rnd): void {
+  ink(ctx, [[0, 4], [1, -90], [0, -164]], 6.5, r, { taper: false });
+  ink(ctx, [[0, 0], [1, -90], [0, -160]], 2.6, r, { color: '#f2b233', taper: false });
+  const c = pick(r, ['#f6ead0', '#e9a28e', '#9ccfc6']);
+  for (const [x, k] of [[-22, -8], [-13, 6], [15, 8], [24, -8]]) ink(ctx, [[x, -62], [x + k, -44], [x + k * 0.4, -30]], 7, r, { taper: false });
+  shape(ctx, [[-32, -74], [-26, -92], [0, -96], [22, -94], [30, -118], [44, -124], [54, -112], [44, -104], [38, -82], [24, -62], [-20, -60]], c, r, { line: 3, shade: '#7c5560', blooms: 5 });
+  shape(ctx, [[-10, -98], [8, -99], [12, -80], [-12, -78]], '#d8442a', r, { line: 2.2 });
+  ink(ctx, [[28, -118], [22, -106], [16, -96]], 6, r, { color: '#d9982b' });
+  ink(ctx, [[-32, -80], [-46, -76], [-44, -58]], 6, r, { color: '#d9982b' });
+  shape(ctx, blob(0, 2, 20, 7, r, 0.05, 12), '#b8362f', r, { line: 2.4 });
+}
+function wheel(ctx: Ctx, r: Rnd): void {
+  for (const s of [-1, 1]) ink(ctx, [[s * 34, 0], [s * 5, -100]], 7, r, { taper: false });
+  ink(ctx, blob(0, -100, 62, 62, r, 0.01, 22), 5, r, { closed: true });
+  ink(ctx, blob(0, -100, 50, 50, r, 0.01, 22), 2.4, r, { closed: true });
+  for (let k = 0; k < 8; k++) {
+    const a = k * 0.785 + 0.2;
+    ink(ctx, [[0, -100], [Math.cos(a) * 60, -100 + Math.sin(a) * 60]], 2.6, r, { taper: false });
+    shape(ctx, blob(Math.cos(a) * 64, -97 + Math.sin(a) * 64, 11, 9, r, 0.05, 10), ['#d8442a', '#f2b233', '#36a3a0', '#f6e8c8'][k % 4], r, { line: 2.2, blooms: 1 });
+  }
+}
+function balloons(ctx: Ctx, r: Rnd): void {
+  for (const [x, y, c] of [[-13, -46, '#d8442a'], [10, -58, '#f2b233'], [20, -38, '#36a3a0']] as const) {
+    ink(ctx, [[0, 0], [x * 0.5, y * 0.4], [x, y + 11]], 1.5, r);
+    shape(ctx, blob(x, y, 11, 13, r, 0.04, 12), c, r, { line: 2.2, light: '#fff3d8' });
+  }
+  shape(ctx, blob(0, 0, 8, 5, r, 0.1, 9), '#8b6a49', r, { line: 1.8 });
+}
+function popcorn(ctx: Ctx, r: Rnd): void {
+  shape(ctx, poly([[-13, 0], [-17, -27], [17, -28], [13, 0]], r, 1), '#f6e8c8', r, { line: 2.4 });
+  for (const x of [-9, 1, 11]) ink(ctx, [[x, -2], [x * 1.2, -26]], 4, r, { color: '#d8442a' });
+  for (let i = 0; i < 8; i++) shape(ctx, blob(-14 + i * 4, -31 - (i % 3) * 5, 5, 4.4, r, 0.2, 8), '#fff3c8', r, { line: 1.3, blooms: 0 });
+}
+function tickets(ctx: Ctx, r: Rnd): void {
+  for (let i = 0; i < 4; i++) {
+    const x = (r() - 0.5) * 44;
+    const y = -3 - r() * 12;
+    shape(ctx, poly([[x - 9, y - 4], [x + 9, y - 6], [x + 10, y + 3], [x - 8, y + 5]], r, 1.5), pick(r, ['#f2b233', '#e9a28e', '#f6e8c8']), r, { line: 1.5, blooms: 0 });
+  }
+}
+
+/* ---------- cellar ---------- */
+
+function candle(ctx: Ctx, r: Rnd, x: number, h: number, w: number, lit = false): void {
+  shape(ctx, [[x - w, 0], [x - w * 0.95, -h * 0.5], [x - w * 0.9, -h], [x - w * 0.2, -h - 4], [x + w * 0.9, -h + 2], [x + w, -h * 0.45], [x + w * 1.05, 0], [x, 4]], pick(r, ['#e9dcb4', '#d9c492', '#f3e8c6', '#cdb48a']), r, { line: 2.8, shade: '#7a6258', blooms: 4 });
+  for (let k = 0; k < 3; k++) {
+    const dx = (r() - 0.5) * w * 1.5;
+    ink(ctx, [[x + dx, -h + 3], [x + dx, -h + 13 + r() * 18]], 4.5, r, { color: '#fbf3da', taper: false });
+  }
+  ink(ctx, [[x, -h - 3], [x + 1.5, -h - 13]], 2.6, r);
+  if (lit) shape(ctx, [[x - 4, -h - 14], [x, -h - 30], [x + 5, -h - 13], [x + 1, -h - 9]], '#ffc95e', r, { line: 1.6, light: '#fff6d2', blooms: 0 });
+}
+function candles(ctx: Ctx, r: Rnd): void {
+  const n = 4 + Math.floor(r() * 2);
+  const c = [...Array(n)].map((_, i) => ({ x: (i - (n - 1) / 2) * 21 + (r() - 0.5) * 8, h: 54 + r() * 96, w: 10 + r() * 6 })).sort((a, b) => b.h - a.h);
+  for (const k of c) candle(ctx, r, k.x, k.h, k.w);
+}
+function waxFall(ctx: Ctx, r: Rnd): void {
+  shape(ctx, [[-42, 0], [-36, -52], [-44, -98], [-26, -142], [0, -154], [27, -140], [43, -92], [34, -50], [44, 0], [0, 6]], '#dccb9f', r, { line: 3.2, shade: '#74594c', blooms: 8 });
+  for (const x of [-26, -10, 6, 22]) ink(ctx, [[x, -132 + Math.abs(x)], [x * 1.1, -76], [x * 1.05, -26 - r() * 20]], 7, r, { color: '#f6ebcb', taper: true });
+  for (const x of [-18, 14]) shape(ctx, blob(x, -96, 6, 9, r, 0.1, 10), '#2a2028', r, { line: 1.6, blooms: 0 });
+}
+function rack(ctx: Ctx, r: Rnd): void {
+  shape(ctx, poly([[-52, 0], [-50, -142], [50, -145], [52, 0]], r, 2.5), '#6a4d42', r, { line: 3.3, shade: '#2a1c22', blooms: 5 });
+  for (let s = 0; s < 3; s++) {
+    const y = -14 - s * 44;
+    ctx.fillStyle = rgba('#20161c', 0.85);
+    ctx.fillRect(-43, y - 35, 86, 35);
+    for (let x = -34; x <= 34; x += 15) {
+      ctx.save();
+      ctx.translate(0, y);
+      candle(ctx, r, x + (r() - 0.5) * 4, 12 + r() * 14, 4.6);
+      ctx.restore();
+    }
+    ink(ctx, [[-47, y + 1], [47, y]], 3, r);
+  }
+}
+function stool(ctx: Ctx, r: Rnd): void {
+  for (const x of [-13, 0, 13]) ink(ctx, [[x * 0.7, -24], [x, 0]], 4.6, r, { taper: false });
+  shape(ctx, blob(0, -26, 20, 8, r, 0.04, 14), '#b98a45', r, { line: 2.6 });
+}
+function matches(ctx: Ctx, r: Rnd): void {
+  for (let i = 0; i < 5; i++) {
+    const a = r() * 6.28;
+    const x = (r() - 0.5) * 34;
+    ink(ctx, [[x, -4], [x + Math.cos(a) * 18, -4 + Math.sin(a) * 8]], 2.6, r, { color: '#c9a36a' });
+    shape(ctx, blob(x + Math.cos(a) * 18, -4 + Math.sin(a) * 8, 2.8, 2.8, r, 0.1, 7), '#2a2028', r, { line: 0, blooms: 0 });
+  }
+}
+
 /** Tall things that make up the walls, and small things that dress the floor. */
 export const WALL_PROPS: Record<Region, PropDef[]> = {
   forest: [
     { w: 150, h: 180, draw: (c, r) => tree(c, r) }, { w: 150, h: 180, draw: (c, r) => tree(c, r, 128) }, { w: 130, h: 190, draw: pine },
     { w: 160, h: 190, draw: (c, r) => tree(c, r, 160, ['#2c8a5a', '#8fae3f', '#c9a13a']) },
   ],
+  carnival: [{ w: 140, h: 170, draw: tent }, { w: 140, h: 170, draw: tent }, { w: 100, h: 135, draw: booth }, { w: 110, h: 175, draw: horse }, { w: 160, h: 180, draw: wheel }],
+  cellar: [{ w: 130, h: 175, draw: candles }, { w: 130, h: 175, draw: candles }, { w: 100, h: 165, draw: waxFall }, { w: 115, h: 160, draw: rack }],
   library: [
     { w: 130, h: 190, draw: shelf }, { w: 130, h: 190, draw: shelf }, { w: 110, h: 150, draw: (c, r) => bookPile(c, r, 8) }, { w: 90, h: 180, draw: column },
   ],
@@ -199,6 +314,8 @@ export const WALL_PROPS: Record<Region, PropDef[]> = {
 };
 export const FLOOR_PROPS: Record<Region, PropDef[]> = {
   forest: [{ w: 70, h: 60, draw: (c, r) => mushroom(c, r, 0.8) }, { w: 100, h: 70, draw: fern }, { w: 70, h: 50, draw: flowers }, { w: 70, h: 50, draw: stump }, { w: 50, h: 40, draw: (c, r) => mushroom(c, r, 0.5) }],
+  carnival: [{ w: 70, h: 80, draw: balloons }, { w: 60, h: 55, draw: popcorn }, { w: 80, h: 40, draw: tickets }, { w: 70, h: 50, draw: (c, r) => flowers(c, r, ['#d8442a', '#f2b233', '#36a3a0']) }],
+  cellar: [{ w: 60, h: 80, draw: (c, r) => candle(c, r, 0, 26 + r() * 24, 9) }, { w: 60, h: 50, draw: stool }, { w: 70, h: 40, draw: matches }, { w: 80, h: 70, draw: (c, r) => { candle(c, r, -12, 34, 8); candle(c, r, 9, 21, 9); } }],
   library: [{ w: 80, h: 50, draw: pages }, { w: 90, h: 70, draw: (c, r) => coral(c, r, 0, 0, 0.9) }, { w: 100, h: 70, draw: (c, r) => bookPile(c, r, 3) }, { w: 50, h: 120, draw: lampPost }],
   mountain: [{ w: 60, h: 60, draw: iceFlower }, { w: 90, h: 80, draw: cairn }, { w: 90, h: 90, draw: (c, r) => crystal(c, r, 0.36) }, { w: 90, h: 60, draw: snowRock }],
 };
@@ -238,6 +355,12 @@ export function drawHeavy(ctx: Ctx, r: Rnd, region: Region): void {
     shape(ctx, poly([[-38, 12], [-36, -26], [34, -32], [38, 8]], r, 3), '#b8452f', r, { line: 3.6, shade: '#4f1a22', blooms: 6 });
     shape(ctx, poly([[-36, -26], [-28, -40], [40, -45], [34, -32]], r, 2), '#fbf0d2', r, { line: 2.6 });
     ink(ctx, blob(0, -9, 14, 11, r, 0.05, 12), 2.6, r, { closed: true, color: '#f3c65a' });
+  } else if (region === 'carnival') {
+    shape(ctx, blob(0, -16, 34, 32, r, 0.03, 18), '#f6e8c8', r, { line: 3.6, shade: '#8a5a50', blooms: 5 });
+    for (const x of [-18, 0, 18]) ink(ctx, [[x, -44 + Math.abs(x) * 0.5], [x * 1.4, -16], [x, 12 - Math.abs(x) * 0.4]], 8, r, { color: '#d8442a' });
+    shape(ctx, blob(0, -16, 11, 11, r, 0.04, 12), '#f2b233', r, { line: 2.4 });
+  } else if (region === 'cellar') {
+    candle(ctx, r, 0, 54, 30);
   } else crystal(ctx, r, 0.58);
   for (const s of [-1, 1]) ink(ctx, [[s * 33, -20], [s * 47, -12], [s * 33, -3]], 4.4, r, { color: '#f0dba2' });
 }
@@ -311,4 +434,54 @@ export function drawBramble(ctx: Ctx, r: Rnd): void {
     }
     if (r() < 0.6) shape(ctx, blob(x0 + (x1 - x0) * 0.5, y0 - h + 3, 5.5, 5.5, r, 0.1, 9), '#d9432f', r, { line: 1.6, blooms: 0 });
   }
+}
+
+/** A stone to press, with a glyph cut into it. */
+export function drawStone(ctx: Ctx, r: Rnd, glyph: string): void {
+  shape(ctx, blob(0, 0, 38, 26, r, 0.05, 18), '#d9c79a', r, { line: 3.2, shade: '#6f604e', blooms: 5 });
+  ctx.save();
+  ctx.translate(-20, -20);
+  ctx.scale(1.66, 1.66);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#8a2016';
+  ctx.stroke(new Path2D(glyph));
+  ctx.restore();
+}
+export function drawTablet(ctx: Ctx, r: Rnd): void {
+  shape(ctx, poly([[-26, 4], [-28, -52], [-14, -68], [14, -68], [28, -52], [26, 4]], r, 2), '#cbb98c', r, { line: 3.4, shade: '#5f5348', blooms: 6 });
+  for (const y of [-50, -36, -22]) ink(ctx, [[-14, y], [0, y - 2], [14, y]], 3, r, { color: '#8a2016' });
+  shape(ctx, blob(0, 6, 32, 9, r, 0.06, 14), '#a8966e', r, { line: 2.6 });
+}
+/** Where the lantern must stand for the light to be handed on. */
+export function drawFont(ctx: Ctx, r: Rnd): void {
+  shape(ctx, blob(0, 0, 46, 28, r, 0.04, 20), '#e6d3a0', r, { line: 3.2, shade: '#85704e', blooms: 6 });
+  for (let k = 0; k < 10; k++) {
+    const a = k * 0.628;
+    ink(ctx, [[Math.cos(a) * 24, Math.sin(a) * 14], [Math.cos(a) * 38, Math.sin(a) * 22]], 3, r, { color: '#c9502b' });
+  }
+  shape(ctx, blob(0, 0, 15, 9, r, 0.04, 14), '#3a2c30', r, { line: 2.2 });
+}
+export function drawBowl(ctx: Ctx, r: Rnd, color: string, light: string): void {
+  shape(ctx, [[-28, -24], [-22, -6], [-9, 3], [9, 3], [22, -6], [28, -24], [0, -18]], '#b99c70', r, { line: 3, shade: '#4f3c35' });
+  shape(ctx, [[-17, -23], [-19, -38], [-9, -48], [-3, -68], [7, -48], [18, -38], [16, -23], [0, -18]], color, r, { line: 2.6, light, blooms: 3 });
+  shape(ctx, [[-7, -23], [-6, -36], [1, -47], [7, -35], [6, -23]], light, r, { line: 0, blooms: 0 });
+}
+export function drawRelic(ctx: Ctx, r: Rnd): void {
+  shape(ctx, poly([[-24, 0], [-26, -22], [26, -23], [24, 0]], r, 1.5), '#b8662f', r, { line: 3, shade: '#4f2418' });
+  shape(ctx, [[-27, -21], [-22, -36], [0, -41], [22, -36], [27, -22], [0, -19]], '#d98a3f', r, { line: 3, shade: '#6a3420' });
+  shape(ctx, blob(0, -21, 7, 8, r, 0.05, 10), '#ffc95e', r, { line: 2.2, blooms: 0 });
+}
+export function drawFrog(ctx: Ctx, r: Rnd, hop: boolean): void {
+  const y = hop ? -10 : 0;
+  for (const s of [-1, 1]) ink(ctx, [[s * 8, y - 5], [s * (hop ? 19 : 16), y - (hop ? -1 : 8)], [s * (hop ? 24 : 12), y + (hop ? 8 : 0)]], 5.5, r, { color: '#3f7f3c', taper: false });
+  shape(ctx, blob(0, y - 9, 15, hop ? 10 : 11, r, 0.04, 14), '#6bab46', r, { line: 2.4, light: '#d5e88a', shade: '#2c5a3a' });
+  for (const s of [-1, 1]) {
+    shape(ctx, blob(s * 7, y - 20, 5.4, 5.4, r, 0.03, 10), '#8fc85a', r, { line: 2, blooms: 0 });
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(s * 7.4, y - 20, 2.3, 0, 6.283);
+    ctx.fill();
+  }
+  ink(ctx, [[-7, y - 8], [0, y - 5], [7, y - 8]], 2, r);
 }

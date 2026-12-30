@@ -14,6 +14,18 @@ export interface Palette {
   inkPale: [number, number, number];
 }
 export const PALETTES: Record<Region, Palette> = {
+  carnival: {
+    name: 'Hushed Carnival', line: 'The music has been waiting.',
+    ground: ['#f2ddae', '#e9bd8c', '#f6e8c8', '#dd9670'], wall: ['#b8362f', '#e9dcc0', '#2b7f86', '#d9982b'],
+    deep: '#16304a', accent: '#d8442a', accent2: '#f2b233', water: '#36a3a0', sky: '#f8cf92',
+    inkDeep: [0.055, 0.055, 0.075], inkPale: [0.63, 0.62, 0.6],
+  },
+  cellar: {
+    name: 'Wax Cellar', line: 'He is still sitting there.',
+    ground: ['#e3d2a6', '#c9b383', '#f0e3bf', '#b99c70'], wall: ['#8b6a49', '#dccb9f', '#6a4d42', '#b98a45'],
+    deep: '#1d1a22', accent: '#c9502b', accent2: '#ffc95e', water: '#a89a72', sky: '#e8c88a',
+    inkDeep: [0.05, 0.047, 0.055], inkPale: [0.61, 0.59, 0.55],
+  },
   forest: {
     name: 'Ink Forest', line: 'The trees drank the colour first.',
     ground: ['#d9c98a', '#b9c46a', '#8fae5a', '#e6b96a'], wall: ['#1f6f54', '#2c8a5a', '#135a56', '#5a9b3f'],

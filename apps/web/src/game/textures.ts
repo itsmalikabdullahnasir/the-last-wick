@@ -1,11 +1,11 @@
 import type Phaser from 'phaser';
-import { SKINS, type Level, type Region, type Role } from '@lantern/shared';
+import { FLAMES, FLAME_INFO, SKINS, type Level, type Region, type Role } from '@lantern/shared';
 import { INK, blob, canvas, ink, mix, poly, rgba, seeded, shape, trace, type Ctx } from '@/art/brush';
-import { EMOTE_ICON, PING_ICON } from '@/art/icons';
-import { drawBoss, drawHands, drawKeeper, drawLantern, drawMark, drawPuddle, drawShadow, drawTallow, drawTallowFace, type View } from '@/art/keepers';
+import { EMOTE_ICON, GLYPHS, PING_ICON } from '@/art/icons';
+import { drawBoss, drawHands, drawHat, drawMaw, drawMawFace, drawKeeper, drawLantern, drawMark, drawPuddle, drawShadow, drawTallow, drawTallowFace, type View } from '@/art/keepers';
 import { PALETTES } from '@/art/palettes';
 import {
-  FLOOR_PROPS, WALL_PROPS, drawBeacon, drawBell, drawBlaze, drawBramble, drawCrank, drawFlask, drawHeavy, drawMemory, drawMirror, drawPlank, drawPlate, drawSeal, drawShard, drawSocket,
+  FLOOR_PROPS, WALL_PROPS, drawBowl, drawFont, drawFrog, drawRelic, drawStone, drawTablet, drawBeacon, drawBell, drawBlaze, drawBramble, drawCrank, drawFlask, drawHeavy, drawMemory, drawMirror, drawPlank, drawPlate, drawSeal, drawShard, drawSocket,
 } from '@/art/props';
 import { makeNoise } from '@/ink/glsl';
 
@@ -37,6 +37,20 @@ function gate(ctx: Ctx, region: Region): void {
     shape(ctx, poly([[-62, 6], [-60, -176], [60, -180], [62, 6]], r, 3), '#7d3b2d', r, { line: 4.5, shade: '#2c141c', blooms: 8 });
     shape(ctx, poly([[-48, -6], [-46, -164], [46, -166], [48, -6]], r, 2), '#a5482f', r, { line: 3, shade: '#4f1a22', blooms: 6 });
     ink(ctx, [[0, -4], [1, -85], [0, -166]], 4, r, { taper: false });
+  } else if (region === 'carnival') {
+    // A striped shutter under a scalloped awning.
+    shape(ctx, poly([[-64, 6], [-60, -168], [60, -170], [64, 6]], r, 3), '#efe0c0', r, { line: 4.5, shade: '#6a3a4c', blooms: 6 });
+    for (let i = 0; i < 4; i++) shape(ctx, poly([[-54 + i * 30, 2], [-52 + i * 29, -160], [-38 + i * 29, -161], [-39 + i * 30, 2]], r, 1.5), '#c93f36', r, { line: 1.6, shade: '#6a1a24', blooms: 3 });
+    for (let i = 0; i < 6; i++) shape(ctx, blob(-60 + i * 24, -168, 14, 17, r, 0.05, 12), i % 2 ? '#efe0c0' : '#2f8f88', r, { line: 3 });
+  } else if (region === 'cellar') {
+    // A cellar door that candles have been weeping on for years.
+    shape(ctx, poly([[-62, 6], [-60, -140], [-38, -176], [38, -178], [60, -142], [62, 6]], r, 3), '#6d4a3a', r, { line: 4.5, shade: '#231820', blooms: 7 });
+    for (const y of [-34, -132]) ink(ctx, [[-58, y], [0, y - 3], [58, y]], 9, r, { taper: false });
+    for (let i = 0; i < 8; i++) {
+      const x = -54 + i * 15.4;
+      const len = 26 + r() * 52;
+      shape(ctx, poly([[x - 9, -178], [x - 6, -178 + len], [x, -170 + len], [x + 6, -178 + len], [x + 9, -178]], r, 1.5), '#efe2bd', r, { line: 2.4, shade: '#a98a5a', blooms: 2 });
+    }
   } else {
     for (const [x, h, w] of [[-44, 150, 24], [44, 158, 24], [-14, 182, 26], [18, 172, 24]] as const)
       shape(ctx, poly([[x - w, 6], [x - w * 0.8, -h * 0.8], [x, -h], [x + w * 0.8, -h * 0.76], [x + w, 6]], r, 2), mix(pal.wall[0], '#ffffff', r() * 0.3), r, { line: 4, light: '#ffffff', shade: '#2b4f7c', blooms: 6 });
@@ -47,7 +61,7 @@ function gate(ctx: Ctx, region: Region): void {
 }
 
 /** Paints every sprite once and packs them into a few sheets, to keep the number of draw calls low. */
-export function bake(scene: Phaser.Scene, lv: Level, roles: Role[]): Sheet {
+export function bake(scene: Phaser.Scene, lv: Level, roles: Role[], hats: string[]): Sheet {
   const region = lv.region;
   const items: Item[] = [];
   const add = (...a: Parameters<typeof item>) => items.push(item(...a));
@@ -56,6 +70,26 @@ export function bake(scene: Phaser.Scene, lv: Level, roles: Role[]): Sheet {
       for (let f = 0; f < FRAMES; f++) add(`k_${role}_${view}_${f}`, 96, 116, 2, 48, 104, (c) => drawKeeper(c, role, view, f / FRAMES));
   for (const role of roles) add(`mark_${role}`, 30, 30, 2, 15, 15, (c) => drawMark(c, role, 11));
 
+  for (const h of new Set(hats)) if (h !== 'none') add(`hat_${h}`, 80, 60, 2, 34, 46, (c) => drawHat(c, h));
+  const kinds = new Set(lv.obstacles.map((o) => o.kind));
+  if (kinds.has('code')) {
+    GLYPHS.forEach((g, i) => add(`glyph_${i}`, 48, 48, 2, 24, 24, (c) => {
+      c.translate(-19, -19);
+      c.scale(1.6, 1.6);
+      Object.assign(c, { lineCap: 'round', lineJoin: 'round', lineWidth: 2.4, strokeStyle: '#17151d' });
+      c.stroke(new Path2D(g.d));
+    }));
+    GLYPHS.forEach((g, i) => add(`stone${i}`, 90, 64, 1.5, 45, 32, (c) => drawStone(c, seeded(i * 5 + 3), g.d)));
+    add('tablet', 80, 90, 1.6, 40, 76, (c) => drawTablet(c, seeded(4)));
+  }
+  if (kinds.has('chain')) add('font', 104, 68, 1.5, 52, 34, (c) => drawFont(c, seeded(4)));
+  if (lv.rooms.length) {
+    for (const f of FLAMES) add(`bowl_${f}`, 80, 90, 1.6, 40, 78, (c) => drawBowl(c, seeded(7), { gold: '#f7a92c', blue: '#4b9be0', red: '#d8442a', green: '#5fae4a' }[f], FLAME_INFO[f].color));
+    add('relic', 70, 60, 1.6, 35, 48, (c) => drawRelic(c, seeded(5)));
+  }
+  for (let k = 0; k < 2; k++) add(`frog${k}`, 60, 54, 2, 30, 42, (c) => drawFrog(c, seeded(8), k === 1));
+  for (let k = 0; k < 4; k++) add(`maw${k}`, 100, 124, 1.8, 50, 112, (c) => drawMaw(c, k / 3));
+  add('mawface', 330, 500, 1, 165, 235, (c) => drawMawFace(c));
   const floorSet = FLOOR_PROPS[region];
   const wallSet = WALL_PROPS[region];
   for (let i = 0; i < VARIANTS; i++) {
@@ -92,7 +126,8 @@ export function bake(scene: Phaser.Scene, lv: Level, roles: Role[]): Sheet {
   }
   add('face', 330, 560, 1, 165, 350, (c) => drawTallowFace(c));
   add('puddle', 76, 46, 1.6, 38, 23, (c) => drawPuddle(c));
-  for (let f = 0; f < 6; f++) add(`boss${f}`, 250, 200, 1.4, 125, 110, (c) => drawBoss(c, lv.boss, f / 6));
+  const boss = lv.boss;
+  for (let f = 0; f < 6; f++) add(`boss${f}`, 250, boss === 'tallow' ? 250 : 220, 1.4, 125, boss === 'tallow' ? 170 : 130, (c) => (boss === 'tallow' ? (c.translate(0, 72), drawTallow(c, f / 6, f % 2 === 1)) : drawBoss(c, boss, f / 6)));
   for (const s of SKINS) add(`lantern_${s.id}`, 36, 56, 2, 18, 50, (c) => drawLantern(c, s.color));
   add('lamp', 60, 60, 1.6, 30, 46, (c) => {
     const r = seeded(3);

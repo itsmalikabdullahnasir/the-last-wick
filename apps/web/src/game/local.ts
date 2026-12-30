@@ -1,4 +1,4 @@
-import { Bot, createGame, createTutorial, step, type Cmd, type Emote, type GameEvent, type GameState, type PingKind, type Region, type Seat } from '@lantern/shared';
+import { Bot, castVote, createGame, createTutorial, step, type Cmd, type Emote, type GameEvent, type GameState, type PingKind, type HunterSeat, type Region, type Seat } from '@lantern/shared';
 import type { Source } from './room';
 
 /** Runs the same rules inside this tab, with echoes (bots) as companions. Used by practice and the tutorial. */
@@ -9,12 +9,15 @@ export class LocalSource implements Source {
   events: GameEvent[] = [];
   onState: (() => void) | null = null;
   private paused = false;
+  private warned = 0;
+  private shoutAt = 0;
   /** The tutorial can hold its echo still until the lesson needs it. */
   private gate: ((cmd: Cmd) => Cmd) | null = null;
   private bots: Bot[];
 
-  constructor(kind: 'practice' | 'tutorial', region: Region, seed: number, seats: Seat[]) {
-    this.view = kind === 'tutorial' ? createTutorial(seats) : createGame(region, seed, seats);
+  constructor(kind: 'practice' | 'tutorial', region: Region, seed: number, seats: Seat[], hunter: HunterSeat | null = null) {
+    if (hunter) this.you = hunter.id;
+    this.view = kind === 'tutorial' ? createTutorial(seats) : createGame(region, seed, seats, undefined, hunter);
     this.bots = seats.filter((s) => s.bot).map((s) => new Bot(s.id));
   }
   pause(on: boolean): void {
@@ -31,7 +34,18 @@ export class LocalSource implements Source {
     const cmds = new Map<number, Cmd>([[this.you, cmd]]);
     for (const b of this.bots) {
       const c = b.think(this.view);
+      const f = this.view.shadows.find((s) => s.mode === 'follow' && s.skin === b.slot);
+      if (f && this.view.tick < this.warned) {
+        const p = this.view.players.find((q) => q.id === b.slot)!;
+        c.aim = Math.atan2(f.y - p.y, f.x - p.x);
+      }
       cmds.set(b.slot, this.gate ? this.gate(c) : c);
+    }
+    const f = this.view.shadows.find((s) => s.mode === 'follow' && s.skin === this.you);
+    if (f && f.cool < 9 && this.view.tick >= this.shoutAt) {
+      const b = this.view.players.find((p) => p.bot && !p.wisp);
+      if (b) this.events.push({ k: 'ping', p: b.id, kind: 'behind', x: this.view.players.find((p) => p.id === this.you)!.x, y: this.view.players.find((p) => p.id === this.you)!.y });
+      this.shoutAt = this.view.tick + 60;
     }
     step(this.view, (p) => cmds.get(p.id) ?? null);
     this.events.push(...this.view.events);
@@ -41,6 +55,11 @@ export class LocalSource implements Source {
   }
   ping(kind: PingKind, x: number, y: number): void {
     this.events.push({ k: 'ping', p: this.you, kind, x, y });
+    // Echoes listen: the one he follows turns round.
+    if (kind === 'behind') this.warned = this.view.tick + 26;
+  }
+  vote(option: number): void {
+    castVote(this.view, this.you, option);
   }
   emote(e: Emote): void {
     this.events.push({ k: 'emote', p: this.you, e });

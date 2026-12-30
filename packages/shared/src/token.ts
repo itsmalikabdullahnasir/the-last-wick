@@ -1,4 +1,5 @@
 /** Signed, stateless tokens. The web app issues them and the game server verifies them with the same secret. */
+import { HATS } from './boons';
 import type { Region, Role } from './constants';
 import type { RunResult } from './sim';
 
@@ -20,7 +21,7 @@ export async function verifyText(secret: string, text: string, sig: string): Pro
   }
 }
 
-export interface GuestClaims { id: string; skins: string[]; exp: number }
+export interface GuestClaims { id: string; skins: string[]; hats: string[]; exp: number }
 export async function signGuest(secret: string, c: GuestClaims): Promise<string> {
   const body = b64(enc.encode(JSON.stringify(c)));
   return `${body}.${await signText(secret, `guest:${body}`)}`;
@@ -30,7 +31,7 @@ export async function verifyGuest(secret: string, token: string, now: number): P
   if (!body || !sig || !(await verifyText(secret, `guest:${body}`, sig))) return null;
   try {
     const c = JSON.parse(new TextDecoder().decode(unb64(body))) as GuestClaims;
-    return typeof c.id === 'string' && Array.isArray(c.skins) && c.exp > now ? c : null;
+    return typeof c.id === 'string' && Array.isArray(c.skins) && c.exp > now ? { ...c, hats: Array.isArray(c.hats) ? c.hats : ['none'] } : null;
   } catch {
     return null;
   }
@@ -54,9 +55,9 @@ export const SKINS: Skin[] = [
   { id: 'tide', name: 'Tide glass', how: 'Relight the Drowned Library', color: '#5cd0c4' },
   { id: 'frost', name: 'Frost glass', how: 'Relight the Glass Mountain', color: '#9cc8ff' },
   { id: 'petal', name: 'Petal glass', how: 'Gather 10 memories', color: '#ff8fa8' },
-  { id: 'dawn', name: 'Dawn glass', how: 'Relight all three beacons', color: '#fff0b8' },
+  { id: 'dawn', name: 'Dawn glass', how: 'Relight the Forest, the Library and the Mountain', color: '#fff0b8' },
 ];
-export interface Career { forest: number; library: number; mountain: number; memories: number }
+export interface Career { forest: number; library: number; mountain: number; carnival: number; cellar: number; memories: number; runs: number; wins: number }
 export function skinsFor(c: Career): string[] {
   const out = ['plain'];
   if (c.forest > 0) out.push('fern');
@@ -65,4 +66,10 @@ export function skinsFor(c: Career): string[] {
   if (c.memories >= 10) out.push('petal');
   if (c.forest > 0 && c.library > 0 && c.mountain > 0) out.push('dawn');
   return out;
+}
+export function hatsFor(c: Career): string[] {
+  const earned: Record<string, boolean> = {
+    none: true, acorn: c.runs >= 1, pot: c.runs >= 3, frog: c.runs >= 6, crown: c.wins >= 1, mushroom: c.forest > 0, fish: c.library > 0, icicle: c.mountain > 0, party: c.carnival > 0, candle: c.cellar > 0,
+  };
+  return HATS.filter((h) => earned[h.id]).map((h) => h.id);
 }

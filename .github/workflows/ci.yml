@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [menus, runs]
+        suite: [menus, runs, extras]
     env:
       SHARED_SECRET: ci-only-secret
       NEXT_PUBLIC_REALTIME_URL: http://127.0.0.1:8787

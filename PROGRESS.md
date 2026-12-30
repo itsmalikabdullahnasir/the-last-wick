@@ -10,6 +10,9 @@
 - [x] 7. Production deployment and final testing
 - [x] Renamed to The Last Wick; game server deploys itself from CI
 
+- [x] Nine new scares and lantern tricks, campfire gifts, side rooms, playable Tallow, hats
+- [x] Two new regions, three new co-op stretches, the chase, two new finales
+
 ## Left for a person
 
 - Play on real phones, with real friends, and listen to the sound. Tune the run length from that.

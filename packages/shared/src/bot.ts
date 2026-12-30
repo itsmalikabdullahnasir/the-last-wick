@@ -1,8 +1,9 @@
 import { BTN, PLAYER_SPEED, WATCH_RANGE, REACH, THROW_RANGE, TILE, clamp, dist, flaskCapacity } from './constants';
 import { T, type Pt } from './level';
 import { tileBlocked, type Mode, type MoveEnv } from './movement';
-import { ambientRadius, awake, currentObstacle, hunter, moveEnv, playerMode } from './sim';
+import { ambientRadius, awake, currentObstacle, flashCost, moveEnv, playerMode } from './sim';
 import type { Cmd, GameView, PlayerState } from './state';
+import { chasing, hunter } from './tallow';
 
 /** Breadth-first path over the tile grid. Returns waypoints from start to goal, or null. */
 export function findPath(env: MoveEnv, from: Pt, to: Pt, mode: Mode): Pt[] | null {
@@ -118,10 +119,10 @@ export class Bot {
     if (plan.aim !== null) cmd.aim = plan.aim;
     // Eyes on Tallow. One echo does the watching, after a moment to notice him, so people still have to help.
     const t = hunter(g);
-    if (t && t.mode !== 'windup' && dist(me.x, me.y, t.x, t.y) < WATCH_RANGE) {
+    if (t && t.mode !== 'windup' && t.plan !== 'chase' && !(t.mode === 'follow' && t.skin === me.id && t.cool > 7) && dist(me.x, me.y, t.x, t.y) < WATCH_RANGE) {
       this.noticed++;
       const watcher = g.players.filter((p) => awake(p) && !p.held && dist(p.x, p.y, t.x, t.y) < WATCH_RANGE).sort((a, b) => a.id - b.id).at(-1);
-      if (this.noticed > 14 && plan.aim === null && (watcher?.id === me.id || dist(me.x, me.y, t.x, t.y) < 190)) cmd.aim = Math.atan2(t.y - me.y, t.x - me.x);
+      if (this.noticed > 14 && plan.aim === null && ((t.mode === 'follow' ? t.skin === me.id : watcher?.id === me.id || dist(me.x, me.y, t.x, t.y) < 190))) cmd.aim = Math.atan2(t.y - me.y, t.x - me.x);
     } else this.noticed = 0;
     return cmd;
   }
@@ -154,7 +155,7 @@ export class Bot {
     let bd = range;
     for (const s of g.shadows) {
       const d = dist(s.x, s.y, g.lantern.x, g.lantern.y);
-      if ((s.kind === 'tallow' && (g.lantern.fuel < 45 || s.mode === 'windup')) || (s.kind === 'mimic' && d > 170)) continue;
+      if (s.kind === 'frog' || (s.kind === 'tallow' && (g.lantern.fuel < 45 || s.mode === 'windup')) || (s.kind === 'mimic' && d > 170)) continue;
       const dd = s.mode === 'windup' || s.mode === 'lunge' ? d * 0.4 : d;
       if (dd < bd) {
         bd = dd;
@@ -181,6 +182,13 @@ export class Bot {
         plan.btn |= BTN.BEAM;
       }
     };
+    // The panic button: when somebody is held close by, or the dark crowds in.
+    if (g.flashCd <= 0 && l.fuel > flashCost(g) + 22) {
+      const grabbed = g.players.some((p) => p.held && dist(p.x, p.y, me.x, me.y) < 300);
+      const crowd = g.shadows.filter((s) => s.kind !== 'frog' && s.mode !== 'stun' && dist(s.x, s.y, me.x, me.y) < 210).length;
+      if (grabbed || crowd >= 3) return { ...plan, tap: BTN.ABILITY };
+    }
+    if (def?.kind === 'chase') return this.chaseHolder(g, me, plan, others);
     const fallen = g.players.filter((p) => p.wisp && p.connected && (!def || p.hx < def.limitX)).sort((a, b) => dist(a.hx, a.hy, me.x, me.y) - dist(b.hx, b.hy, me.x, me.y))[0];
     if (fallen) {
       plan.goal = { x: fallen.hx, y: fallen.hy };
@@ -274,6 +282,24 @@ export class Bot {
         }
         break;
       }
+      case 'code': {
+        // The light stays with the reader.
+        plan.goal = def.stations[0];
+        plan.stop = 24;
+        if (dist(me.x, me.y, plan.goal.x, plan.goal.y) < 56) plan.btn |= BTN.ACT;
+        break;
+      }
+      case 'chain':
+        plan.goal = def.stations[0];
+        plan.stop = 14;
+        break;
+      case 'chimes': {
+        const mine = def.stations[others.length];
+        plan.goal = mine ?? center(def.stations);
+        plan.stop = 20;
+        if (mine && dist(me.x, me.y, mine.x, mine.y) < 50) this.ring(g, plan, def.stations);
+        break;
+      }
       case 'mirrors': {
         const m = def.stations[0];
         plan.goal = { x: m.x - 185, y: m.y };
@@ -287,8 +313,46 @@ export class Bot {
         break;
       }
     }
-    if (straggler && def.kind !== 'relay' && def.kind !== 'plates') plan.goal = nearestOf(others, me);
+    if (straggler && def.kind !== 'relay' && def.kind !== 'plates' && def.kind !== 'chimes' && def.kind !== 'chain') plan.goal = nearestOf(others, me);
     defend();
+    return plan;
+  }
+
+  /** Run, and keep the light flying forward. */
+  private chaseHolder(g: GameView, me: PlayerState, plan: Plan, others: PlayerState[]): Plan {
+    const def = g.level.obstacles[currentObstacle(g)];
+    plan.goal = { x: def.near.x, y: def.near.y };
+    plan.stop = 14;
+    const caught = others.find((p) => p.held && dist(p.x, p.y, me.x, me.y) < 620);
+    if (caught) {
+      plan.goal = { x: caught.x, y: caught.y };
+      plan.stop = 40;
+      if (dist(me.x, me.y, caught.x, caught.y) < 74) plan.btn |= BTN.ACT;
+      return plan;
+    }
+    if (!chasing(g)) {
+      const lag = others.find((p) => dist(p.x, p.y, me.x, me.y) > 330);
+      if (lag) plan.goal = lag;
+      return plan;
+    }
+    const ahead = others.filter((p) => !p.held && p.x > me.x + 70 && dist(p.x, p.y, me.x, me.y) < THROW_RANGE - 30).sort((a, b) => b.x - a.x)[0];
+    if (ahead && me.dash <= 0.2) return { ...plan, aim: Math.atan2(ahead.y - me.y, ahead.x - me.x), tap: BTN.THROW };
+    return plan;
+  }
+  private chaseHelper(g: GameView, me: PlayerState, plan: Plan, helpers: PlayerState[]): Plan {
+    const l = g.lantern;
+    const def = g.level.obstacles[currentObstacle(g)];
+    const near = [...helpers].sort((a, b) => dist(a.x, a.y, l.x, l.y) - dist(b.x, b.y, l.x, l.y))[0];
+    if (l.mode === 'ground' && near?.id === me.id) {
+      plan.goal = l;
+      plan.stop = 40;
+      if (dist(me.x, me.y, l.x, l.y) < REACH - 6) plan.tap = BTN.ACT;
+      return plan;
+    }
+    plan.goal = { x: def.near.x - 20, y: def.near.y + (me.id % 2 ? 40 : -40) };
+    plan.stop = 24;
+    // Far enough ahead for a good throw, never out of its reach.
+    if (l.mode !== 'ground' && me.x - l.x > (chasing(g) ? 290 : 120) && l.x < def.near.x - 300) plan.goal = null;
     return plan;
   }
 
@@ -310,6 +374,20 @@ export class Bot {
       return plan;
     }
     const db = dist(me.x, me.y, b.x, b.y);
+    if (lv.boss === 'master') return this.marks(g, me, plan) ?? { ...plan, goal: { x: ar.x - 40, y: ar.y }, stop: 40 };
+    if (lv.boss === 'tallow') {
+      const mate = others.find((p) => !p.held);
+      const side = me.x < b.x ? -1 : 1;
+      plan.goal = this.around(g, { x: b.x + side * 165, y: b.y });
+      plan.stop = 26;
+      plan.aim = Math.atan2(b.y - me.y, b.x - me.x);
+      if (mate && dist(mate.x, mate.y, me.x, me.y) < THROW_RANGE - 20) {
+        const line = Math.atan2(mate.y - me.y, mate.x - me.x);
+        const past = Math.abs(Math.sin(line - plan.aim)) * db;
+        if (past < 62 && Math.cos(line - plan.aim) > 0 && dist(mate.x, mate.y, me.x, me.y) > db + 40) return { ...plan, aim: line, tap: BTN.THROW };
+      }
+      return plan;
+    }
     if (lv.boss === 'stag') {
       const a = Math.atan2(me.y - b.y, me.x - b.x);
       if (b.mode === 'charge' || (b.mode === 'windup' && b.tm < 0.35)) {
@@ -361,6 +439,23 @@ export class Bot {
     return plan;
   }
 
+  /** Everyone counts the same beat, so the bells ring together. */
+  private ring(g: GameView, plan: Plan, bells: Pt[]): void {
+    const set = bells.every((s) => g.players.some((p) => awake(p) && dist(p.x, p.y, s.x, s.y) < 58));
+    if (set && g.tick % 34 < 3) plan.btn |= BTN.ACT;
+  }
+  private marks(g: GameView, me: PlayerState, plan: Plan): Plan | null {
+    const up = g.players.filter((p) => awake(p) && !p.held);
+    const i = up.findIndex((p) => p.id === me.id);
+    if (i < 0 || i > 1) return null;
+    const m = [0, 1].map((k) => g.level.bossStations[Math.round(g.boss.ma[k])]);
+    if (!m[0] || !m[1]) return null;
+    // The shorter way round for both.
+    const d = (p: Pt, q: Pt) => dist(p.x, p.y, q.x, q.y);
+    const cross = d(up[0], m[0]) + d(up[1] ?? up[0], m[1]) > d(up[0], m[1]) + d(up[1] ?? up[0], m[0]);
+    return { ...plan, goal: m[cross ? 1 - i : i], stop: 14 };
+  }
+
   private around(g: GameView, p: Pt): Pt {
     const ar = g.level.arena;
     const d = dist(p.x, p.y, ar.x, ar.y);
@@ -384,6 +479,10 @@ export class Bot {
 
     this.useAbility(g, me, plan);
 
+    if (def?.kind === 'chase' && !me.held) {
+      const c = g.players.find((p) => p.held && p.id !== me.id && dist(p.x, p.y, me.x, me.y) < 500);
+      if (!c) return this.chaseHelper(g, me, plan, helpers);
+    }
     // Someone must carry the light.
     const lifting = def?.kind === 'heavy' && active.length === 2 && !g.players.some((p) => p.wisp && p.connected);
     if (l.mode === 'ground') {
@@ -428,7 +527,7 @@ export class Bot {
       return plan;
     }
     // Feed the lantern.
-    if (me.flasks > 0 && l.fuel < 68 && l.mode !== 'air') {
+    if (me.flasks > 0 && l.fuel < 68 && l.mode !== 'air' && def?.kind !== 'chase') {
       if (me.role === 'ember' && dl < 380 && me.cd <= 0) return { ...plan, tap: BTN.ABILITY };
       plan.goal = l;
       plan.stop = 50;
@@ -483,6 +582,31 @@ export class Bot {
           }
           break;
         }
+        case 'code': {
+          if (rank === 0) {
+            const s = def.stations[1 + (def.code[Math.round(o.progress * def.code.length)] ?? 0)];
+            plan.goal = s;
+            plan.stop = 14;
+            if (o.fed && dist(me.x, me.y, s.x, s.y) < 38) plan.tap = BTN.ACT;
+            return plan;
+          }
+          break;
+        }
+        case 'chain': {
+          const a = def.stations[0];
+          const k = (rank + 1) / (helpers.length + 1);
+          return { ...plan, goal: { x: a.x + (def.seals[0].x - a.x) * k, y: a.y }, stop: 8 };
+        }
+        case 'chimes': {
+          const s = def.stations[rank];
+          if (s && dist(s.x, s.y, l.x, l.y) < 640) {
+            plan.goal = s;
+            plan.stop = 20;
+            if (dist(me.x, me.y, s.x, s.y) < 50) this.ring(g, plan, def.stations);
+            return plan;
+          }
+          break;
+        }
         case 'mirrors': {
           const m = def.stations[0];
           if (rank === 0 && dist(l.x, l.y, m.x, m.y) < 520) {
@@ -533,6 +657,15 @@ export class Bot {
       return plan;
     }
     if (b.mode === 'sleep') return null;
+    if (lv.boss === 'master') return this.marks(g, me, plan);
+    if (lv.boss === 'tallow') {
+      if (rank !== 0) return null;
+      const side = g.lantern.x < b.x ? 1 : -1;
+      plan.goal = this.around(g, { x: b.x + side * 165, y: b.y });
+      plan.stop = 20;
+      plan.aim = Math.atan2(b.y - me.y, b.x - me.x);
+      return plan;
+    }
     if (lv.boss === 'stag') {
       if (b.mode === 'dazed') {
         plan.goal = b;
@@ -598,6 +731,29 @@ export class Bot {
     } else if (me.role === 'moth') {
       if (g.pickups.some((k) => !k.taken && k.hidden && k.seen <= 0 && dist(k.x, k.y, me.x, me.y) < 420)) plan.tap = BTN.ABILITY;
     }
+  }
+}
+
+/** Plays Tallow against keepers, for practice and for tests. */
+export class HunterBot {
+  private seq = 0;
+  think(g: GameView): Cmd {
+    const h = g.hunter;
+    const c: Cmd = { seq: ++this.seq, mx: 0, my: 0, aim: h?.aim ?? 0, btn: 0 };
+    if (!h) return c;
+    const prey = g.players.filter((p) => awake(p) && !p.held).sort((a, b) => dist(a.x, a.y, h.x, h.y) - dist(b.x, b.y, h.x, h.y))[0];
+    if (!prey) return c;
+    const d = dist(prey.x, prey.y, h.x, h.y);
+    const a = Math.atan2(prey.y - h.y, prey.x - h.x);
+    // Come round from behind.
+    const bend = d > 150 && Math.cos(prey.aim - a) < -0.3 ? 0.9 : 0;
+    c.mx = Math.cos(a + bend);
+    c.my = Math.sin(a + bend);
+    c.aim = a;
+    if (d < 50 && h.grabCd <= 0 && this.seq % 4 < 2) c.btn |= BTN.ACT;
+    if (h.shadeCd <= 0 && this.seq % 4 < 2) c.btn |= BTN.ABILITY;
+    if (h.blinkCd <= 0 && d > 420 && this.seq % 4 < 2) c.btn |= BTN.THROW;
+    return c;
   }
 }
 

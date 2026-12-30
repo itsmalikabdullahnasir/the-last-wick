@@ -2,10 +2,11 @@ import { build } from 'esbuild';
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import type { GameView } from '../packages/shared/src/index';
 
+interface Brain { think(v: GameView): { mx: number; my: number; aim: number; btn: number } }
 declare global {
   interface Window {
-    __lk?: { source: { view: GameView; you: number; cut?: () => void }; play: { corrections: number[]; frames: number[]; b: { controls: { read: unknown } } } };
-    LK?: { Bot: new (slot: number) => { think(v: GameView): { mx: number; my: number; aim: number; btn: number } } };
+    __lk?: { source: { view: GameView; you: number; cut?: () => void; vote(i: number): void }; play: { corrections: number[]; frames: number[]; b: { controls: { read: unknown } } } };
+    LK?: { Bot: new (slot: number) => Brain; HunterBot: new () => Brain };
   }
 }
 
@@ -26,7 +27,9 @@ export async function autopilot(p: Page): Promise<void> {
   await p.addScriptTag({ content: `${await brain()};window.LK=LK;` });
   await p.evaluate(() => {
     const { source, play } = window.__lk!;
-    const bot = new window.LK!.Bot(source.you);
+    const bot = source.view.hunter?.id === source.you ? new window.LK!.HunterBot() : new window.LK!.Bot(source.you);
+    // At a campfire it asks for the second gift, like a person pressing 2.
+    window.setInterval(() => source.view.vote && source.view.vote.picks[source.you] === undefined && source.vote(1), 900);
     play.b.controls.read = () => ({ ...bot.think(source.view), free: false });
   });
 }

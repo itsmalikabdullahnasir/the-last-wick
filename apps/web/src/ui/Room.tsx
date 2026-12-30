@@ -1,14 +1,14 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { REGIONS, ROLES, SKINS, type Region, type Role } from '@lantern/shared';
+import { HATS, REGIONS, ROLES, SKINS, type Region, type Role } from '@lantern/shared';
 import { PALETTES, ROLE } from '@/art/palettes';
 import { campVista } from '@/art/vistas';
 import { RoomClient } from '@/game/room';
-import { guest, saveName, savedName, savedSkin, type Profile } from '@/lib/api';
+import { guest, saveName, savedHat, savedName, savedSkin, type Profile } from '@/lib/api';
 import { GameShell } from './GameShell';
 import { InkBackdrop } from './InkBackdrop';
-import { InkButton, InkLink, InkTitle, RoleMark } from './Ink';
+import { InkButton, InkLink, InkTitle, RoleMark, TallowMark } from './Ink';
 import { Results } from './Results';
 
 const WHY: Record<string, [string, string]> = {
@@ -84,8 +84,10 @@ function Lobby({ client, onLeave }: { client: RoomClient; onLeave: () => void })
   }, []);
   const host = me?.host ?? false;
   const seats = lobby.seats;
-  const everyone = seats.length >= 2 && seats.every((q) => q.ready);
-  const key = useMemo(() => `${lobby.region}|${seats.map((q) => q.id + q.role).join()}`, [lobby.region, seats]);
+  const keepers = seats.filter((q) => !q.tallow);
+  const tallow = seats.find((q) => q.tallow);
+  const everyone = keepers.length >= 2 && seats.every((q) => q.ready);
+  const key = useMemo(() => `${lobby.region}|${seats.map((q) => `${q.id}${q.role}${q.hat}${q.tallow}`).join()}`, [lobby.region, seats]);
 
   const share = async () => {
     const url = window.location.href.split('?')[0];
@@ -102,7 +104,7 @@ function Lobby({ client, onLeave }: { client: RoomClient; onLeave: () => void })
     window.setTimeout(() => setCopied(''), 4000);
   };
   const taken = (r: Role) => seats.find((q) => q.role === r && q.id !== s.you);
-  const waiting = seats.length < 2 ? 'You need at least one friend. Send them the link' : everyone ? '' : `Waiting for ${seats.filter((q) => !q.ready).map((q) => (q.id === s.you ? 'you' : q.name)).join(' and ')}`;
+  const waiting = seats.length < 2 ? 'You need at least one friend. Send them the link' : keepers.length < 2 ? 'Tallow needs at least two keepers to haunt. Invite another friend' : everyone ? '' : `Waiting for ${seats.filter((q) => !q.ready).map((q) => (q.id === s.you ? 'you' : q.name)).join(' and ')}`;
 
   return (
     <>
@@ -110,7 +112,7 @@ function Lobby({ client, onLeave }: { client: RoomClient; onLeave: () => void })
         sceneKey={key}
         paint={(w, h, d) => campVista(w, h, d, lobby.region, seats)}
         lights={(m, t) => {
-          const out = seats.filter((q) => q.ready && m[`seat${q.id}`]).map((q) => ({ x: m[`seat${q.id}`][0], y: m[`seat${q.id}`][1], r: 118 + Math.sin(t * 2 + q.id) * 4, s: 1 }));
+          const out = seats.filter((q) => q.ready && !q.tallow && m[`seat${q.id}`]).map((q) => ({ x: m[`seat${q.id}`][0], y: m[`seat${q.id}`][1], r: 118 + Math.sin(t * 2 + q.id) * 4, s: 1 }));
           if (everyone && m.fire) out.push({ x: m.fire[0], y: m.fire[1], r: 520 + Math.sin(t * 9) * 14, s: 1 });
           return out;
         }}
@@ -140,12 +142,13 @@ function Lobby({ client, onLeave }: { client: RoomClient; onLeave: () => void })
 
         <ul className="names" aria-label="Keepers here">
           {seats.map((q) => (
-            <li key={q.id} data-ready={q.ready}><RoleMark role={q.role} size={18} dry={!q.ready} />{q.name}{q.id === s.you ? ' (you)' : ''}<span>{!q.connected ? 'away' : q.ready ? 'ready' : 'getting ready'}</span></li>
+            <li key={q.id} data-ready={q.ready}>{q.tallow ? <TallowMark /> : <RoleMark role={q.role} size={18} dry={!q.ready} />}{q.name}{q.id === s.you ? ' (you)' : ''}<span>{!q.connected ? 'away' : q.tallow ? 'is Tallow tonight' : q.ready ? 'ready' : 'getting ready'}</span></li>
           ))}
         </ul>
 
         <section className="choose" aria-label="Your keeper">
-          <div className="roles" role="radiogroup" aria-label="Role">
+          {me?.tallow && <p className="beast"><b>You are Tallow tonight.</b> Drag your friends out of the light before they reach the beacon. You cannot move while they look at you.</p>}
+          {!me?.tallow && <div className="roles" role="radiogroup" aria-label="Role">
             {ROLES.map((r) => {
               const by = taken(r);
               return (
@@ -156,8 +159,8 @@ function Lobby({ client, onLeave }: { client: RoomClient; onLeave: () => void })
                 </button>
               );
             })}
-          </div>
-          {me && <p className="can"><b>{ROLE[me.role].can}.</b> {ROLE[me.role].ability}.</p>}
+          </div>}
+          {me && !me.tallow && <p className="can"><b>{ROLE[me.role].can}.</b> {ROLE[me.role].ability}.</p>}
           <div className="ready-row">
             <label className="namebox">Your name<input value={name} maxLength={14} onChange={(e) => setName(e.target.value)} onBlur={() => { const n = name.trim(); if (n) { saveName(n); client.name(n); } else setName(savedName()); }} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
             {profile && profile.skins.length > 1 && (
@@ -167,6 +170,14 @@ function Lobby({ client, onLeave }: { client: RoomClient; onLeave: () => void })
                 </select>
               </label>
             )}
+            {profile && !me?.tallow && (
+              <label className="namebox">Hat
+                <select value={me?.hat ?? savedHat()} onChange={(e) => { savedHat(e.target.value); client.hat(e.target.value); }}>
+                  {HATS.map((k) => <option key={k.id} value={k.id} disabled={!profile.hats.includes(k.id)}>{profile.hats.includes(k.id) ? k.name : `${k.name}: ${k.how.toLowerCase()}`}</option>)}
+                </select>
+              </label>
+            )}
+            {(!tallow || me?.tallow) && <button type="button" className="betallow" aria-pressed={me?.tallow ?? false} disabled={me?.ready} onClick={() => client.tallow(!me?.tallow)}><TallowMark />{me?.tallow ? 'Be a keeper again' : 'Be Tallow'}</button>}
             <InkButton size="l" tone={me?.ready ? 'teal' : 'ember'} label="ready" data-wet={me?.ready} aria-pressed={me?.ready} onClick={() => client.ready(!me?.ready)}>{me?.ready ? 'Ready' : 'I am ready'}</InkButton>
           </div>
           <p className="say" role="status">{s.status === 'lost' ? 'The line went quiet. Finding your way back' : lobby.countdown !== null ? `The fire catches. ${lobby.countdown}` : waiting}</p>

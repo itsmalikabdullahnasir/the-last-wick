@@ -8,6 +8,13 @@
       "when": 1798630171763,
       "tag": "0000_absent_black_knight",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798647522946,
+      "tag": "0001_stormy_blink",
+      "breakpoints": true
     }
   ]
 }

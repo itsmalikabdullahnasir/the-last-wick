@@ -12,7 +12,7 @@ const ABILITY: Record<Role, { d: string; label: string }> = {
 };
 
 /** Left thumb walks. Right thumb acts; the lantern buttons can be dragged to aim. */
-export function TouchPad({ controls, role, holding, hint, onWheel }: { controls: Controls; role: Role; holding: boolean; hint: Hint | null; onWheel: () => void }) {
+export function TouchPad({ controls, role, holding, hint, evil, spy, onWheel, onShout }: { controls: Controls; role: Role; holding: boolean; hint: Hint | null; evil: boolean; spy: boolean; onWheel: () => void; onShout: () => void }) {
   const zone = useRef<HTMLDivElement>(null);
   const base = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLDivElement>(null);
@@ -117,11 +117,19 @@ export function TouchPad({ controls, role, holding, hint, onWheel }: { controls:
       <div ref={zone} className="stick-zone" aria-hidden="true">
         <div ref={base} className="stick"><div ref={knob} className="knob" /></div>
       </div>
+      {spy && <button type="button" className="tbtn t-shout" onPointerDown={onShout}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9 L8 9 L15 4 V20 L8 15 H3Z M18 8 L22 5 M18 12 H23 M18 16 L22 19" /></svg><span>Behind you!</span></button>}
       <button type="button" className="tbtn t-sig" onClick={onWheel} aria-label="Signals"><svg viewBox="0 0 24 24"><path d="M3 5 C9 2 17 2 21 6 C23 13 18 17 11 16 L6 21 L7 15 C2 13 2 8 3 5Z M8 9 H16 M8 12 H13" /></svg></button>
-      {holding ? (
+      {evil ? (
+        <>
+          <button type="button" className="tbtn t-main" data-live={hint?.key === 'act'} aria-label="Grab" {...hold(BTN.ACT)}><svg viewBox="0 0 24 24"><path d="M8 22 L7 13 C4 11 4 8 6 9 L8 11 L8 4 C8 2 10 2 10 4 L11 9 L11 3 C11 1 13 1 13 3 L14 9 L15 4 C15 2 17 2 17 5 L17 14 L15 22" /></svg><span>Grab</span></button>
+          <button type="button" className="tbtn t-two" aria-label="Send a shadow" {...hold(BTN.ABILITY)}><svg viewBox="0 0 24 24"><path d="M4 21 C3 8 7 3 12 3 C17 3 21 8 20 21 L16 18 L12 21 L8 18Z M9 10 V12 M15 10 V12" /></svg><span>Shadow</span></button>
+          <button type="button" className="tbtn t-three" aria-label="Step through the dark. Drag to aim" {...hold(BTN.THROW, true, true)}><svg viewBox="0 0 24 24"><path d="M3 12 H9 M15 12 H22 M18 8 L22 12 L18 16 M12 3 V6 M12 10 V14 M12 18 V21" /></svg><span>Blink</span></button>
+        </>
+      ) : holding ? (
         <>
           <button type="button" className="tbtn t-main lamp" aria-label="Focus the beam. Drag to aim" {...hold(BTN.BEAM, true)}><svg viewBox="0 0 24 24"><path d="M3 12 L20 4 M3 12 H22 M3 12 L20 20 M3 12 L3 12.1" /></svg><span>Beam</span></button>
           <button type="button" className="tbtn t-two" aria-label="Throw the lantern. Drag to aim" {...hold(BTN.THROW, true, true)}><svg viewBox="0 0 24 24"><path d="M3 18 C7 4 15 3 20 10 M20 10 L20 4 M20 10 L14 9" /></svg><span>Throw</span></button>
+          <button type="button" className="tbtn t-four" aria-label="Flash. Stuns everything near, and costs fuel" {...hold(BTN.ABILITY)}><svg viewBox="0 0 24 24"><path d="M12 2 L14 10 L22 12 L14 14 L12 22 L10 14 L2 12 L10 10Z" /></svg><span>Flash</span></button>
           <button type="button" className="tbtn t-three" aria-label={hint && hint.key !== 'none' ? hint.text : 'Set the lantern down'} data-live={!!hint && hint.key !== 'none'} {...hold(hint && hint.key !== 'none' ? BTN.ACT : BTN.DROP)}><svg viewBox="0 0 24 24"><path d={hint && hint.key !== 'none' ? 'M8 22 L7 13 C4 11 4 8 6 9 L8 11 L8 4 C8 2 10 2 10 4 L11 9 L11 3 C11 1 13 1 13 3 L14 9 L15 4 C15 2 17 2 17 5 L17 14 L15 22' : 'M12 3 V16 M12 16 L7 11 M12 16 L17 11 M5 21 H19'} /></svg><span>{hint && hint.key !== 'none' ? 'Use' : 'Set down'}</span></button>
         </>
       ) : (
