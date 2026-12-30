@@ -240,7 +240,7 @@ h1, h2, h3 { margin: 0; font-family: var(--display); font-weight: 600; text-wrap
 .prompt span { padding-left: 0.4rem; }
 kbd { font: 700 0.95rem/1 var(--body); background: var(--paper); color: var(--ink); padding: 0.42em 0.6em; border-radius: 5px 8px 5px 7px; box-shadow: 0 3px 0 #a79c86; white-space: nowrap; }
 .caption { position: absolute; left: 50%; bottom: 10vh; translate: -50% 0; margin: 0; max-width: 88vw; text-align: center; pointer-events: none; font-weight: 500; text-shadow: 0 1px 3px #000, 0 0 10px #000, 0 0 20px #000; animation: arrive 0.25s both; }
-.corner { position: absolute; top: max(0.8rem, env(safe-area-inset-top)); right: max(0.8rem, env(safe-area-inset-right)); }
+.corner { position: absolute; display: flex; gap: 0.6rem; top: max(0.8rem, env(safe-area-inset-top)); right: max(0.8rem, env(safe-area-inset-right)); }
 .blotbtn, .tbtn { background: rgb(20 20 27 / 0.84); border: 2px solid rgb(239 230 210 / 0.85); color: var(--paper); border-radius: 47% 53% 52% 48% / 53% 47% 54% 46%; display: grid; place-items: center; }
 .blotbtn { width: 3rem; height: 3rem; }
 .blotbtn svg, .tbtn svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -284,7 +284,7 @@ kbd { font: 700 0.95rem/1 var(--body); background: var(--paper); color: var(--in
 .prompt.touch { bottom: 13.4rem; padding-left: 0.8rem; font-size: 0.98rem; }
 .game[data-device='touch'] .caption { bottom: 11.2rem; font-size: 0.98rem; }
 @media (max-width: 700px) { .goal { padding: 0.4rem 1.4rem 0.6rem; max-width: 76vw; left: 45%; } .goal h2 { font-size: 1.4rem; } .goal p { font-size: 0.95rem; } .lesson { top: 11vh; padding: 0.9rem 1.2rem; } }
-@media (max-height: 480px) { .prompt.touch { bottom: 4.6rem; } .game[data-device='touch'] .caption { bottom: 1.6rem; } .goal p { font-size: 0.9rem; } .t-sig { right: calc(max(0.8rem, env(safe-area-inset-right)) + 3.6rem); top: max(0.8rem, env(safe-area-inset-top)); } }
+@media (max-height: 480px) { .prompt.touch { bottom: 4.6rem; } .game[data-device='touch'] .caption { bottom: 1.6rem; } .goal p { font-size: 0.9rem; } .t-sig { right: calc(max(0.8rem, env(safe-area-inset-right)) + 7.2rem); top: max(0.8rem, env(safe-area-inset-top)); } }
 
 /* ---------- campfire choices, shouts and Tallow's side ---------- */
 .camp { position: absolute; inset: 0; z-index: 4; display: grid; align-content: center; justify-items: center; gap: clamp(0.6rem, 2vh, 1.1rem); padding: 1rem; text-align: center; background: radial-gradient(ellipse at 50% 60%, rgb(120 66 22 / 0.5), rgb(14 14 20 / 0.86) 62%); animation: rise 0.5s both; }
@@ -306,7 +306,7 @@ kbd { font: 700 0.95rem/1 var(--body); background: var(--paper); color: var(--in
 .gift kbd { position: absolute; left: 50%; bottom: -0.5rem; translate: -50% 0; }
 .wick { width: min(24rem, 80vw); height: 9px; background: rgb(14 14 20 / 0.8); border: 2px solid var(--paper-dim); border-radius: 5px 8px 6px 7px; overflow: hidden; }
 .wick i { display: block; height: 100%; background: #ffc95e; transition: width 0.12s linear; }
-.game[data-device='touch'] .gift kbd { display: none; }
+.game[data-device='touch'] :is(.gift, .job, .place) kbd { display: none; }
 .game:has(.camp) :is(.goal, .prompt, .caption, .keystrip, .story, .touch) { visibility: hidden; }
 .behind { position: absolute; z-index: 5; left: 50%; top: 32%; margin: 0; pointer-events: none; font: 700 clamp(3.6rem, 12vw, 8.5rem)/0.9 var(--display); color: #ff6b4a; white-space: nowrap; -webkit-text-stroke: 2px var(--ink); text-shadow: 0 5px 0 var(--ink), 0 0 40px rgb(10 10 16 / 0.9); translate: -50% 0; animation: yell 1.7s both; }
 @keyframes yell { 0% { transform: scale(0.3) rotate(-8deg); opacity: 0; } 9% { transform: scale(1.12) rotate(3deg); opacity: 1; } 15% { transform: scale(1) rotate(-3deg); } 21% { transform: rotate(2deg); } 27%, 78% { transform: rotate(-2deg); opacity: 1; } 100% { transform: rotate(-2deg); opacity: 0; } }
@@ -378,9 +378,76 @@ kbd { font: 700 0.95rem/1 var(--body); background: var(--paper); color: var(--in
 .page ol { margin: 0.3rem 0 0; padding-left: 1.6rem; }
 .page ol li { padding: 0.35rem 0; }
 .page ol li[data-found='false'] { color: #6d6660; }
+.steps li + li { border-top: 1.5px solid rgb(23 21 29 / 0.16); }
 .beasts { list-style: none; margin: 0; padding: 0; }
 .beasts li { display: grid; grid-template-columns: 130px 1fr; gap: 1.2rem; align-items: center; padding: 0.9rem 0; border-top: 1.5px solid rgb(23 21 29 / 0.22); }
 .beasts li:first-child { border-top: 0; }
 .beasts canvas { width: 130px; height: 130px; }
 .truth { margin-top: 1.4rem; padding: 1rem 1.2rem; background: #ffd77a; border-radius: 8px 14px 9px 12px; font-weight: 600; }
 @media (max-width: 560px) { .beasts li { grid-template-columns: 1fr; gap: 0.2rem; } .beasts canvas { width: 104px; height: 104px; } }
+
+/* ---------- tonight's jobs and the campfire map ---------- */
+.camp:is(.jobs, .plan) { overflow-y: auto; }
+.night { max-width: 54rem; text-shadow: 0 1px 4px #000; text-wrap: balance; }
+.night b { font: 600 1.5rem/1 var(--display); color: #ffd46b; } .night em { font-style: normal; color: #ffd98a; }
+.jobs-in { display: grid; grid-template-columns: minmax(0, 32rem) minmax(0, 22rem); gap: 1.4rem 2.2rem; align-items: center; text-align: left; }
+.job { rotate: -0.8deg; animation: deal 0.55s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.job .sheet-in { display: grid; grid-template-columns: auto 1fr; gap: 0 1.2rem; align-items: center; padding: 1.5rem 1.8rem 1.6rem 1.3rem; }
+.portrait { width: 120px; height: 132px; }
+.job h2 { font-size: 2.3rem; line-height: 1; margin-bottom: 0.7rem; }
+.job dl { margin: 0; display: grid; gap: 0.55rem; }
+.job dt { font-weight: 700; color: #a83219; font-size: 0.95rem; line-height: 1.3; } .job dt kbd { font-size: 0.78rem; margin-left: 0.35rem; }
+.job dd { margin: 0; line-height: 1.32; }
+.job .secret { padding: 0.45rem 0.75rem 0.55rem; background: #ffd77a; border-radius: 7px 12px 8px 11px; }
+.crew { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.95rem; text-shadow: 0 1px 3px #000, 0 0 12px #000; }
+.crew li { display: grid; grid-template-columns: auto 1fr; gap: 0.1rem 0.7rem; align-items: start; }
+.crew .rolemark { grid-row: 1 / 3; color: var(--paper); margin-top: 0.15rem; } .crew b { font: 600 1.45rem/1.05 var(--display); } .crew span { grid-column: 2; line-height: 1.32; }
+.crew .plan { grid-template-columns: 1fr; padding-top: 0.9rem; border-top: 2px solid rgb(239 230 210 / 0.4); } .crew .plan b { color: #ffd46b; } .crew .plan span { grid-column: 1; }
+.map { width: min(58rem, 96vw); }
+.map-sheet .sheet-in { position: relative; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 1.1rem 7rem; padding: 1.3rem 8.6rem 1.4rem 1.5rem; min-height: 21rem; }
+.map-ways { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.map-ways path { fill: none; stroke: #8a6a44; stroke-width: 3.4; stroke-dasharray: 2 9; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.map-fire { position: absolute; left: calc(50% - 3.5rem - 48px); top: calc(50% - 40px); width: 96px; height: 76px; pointer-events: none; }
+.map-gate { position: absolute; right: 1.6rem; top: 50%; translate: 0 -50%; display: grid; justify-items: center; gap: 0.35rem; padding: 0.9rem 0.8rem; color: var(--paper); background: #2a2230; border: 3px solid var(--ink); border-radius: 44% 48% 9px 11px / 24% 26% 8px 9px; }
+.map-gate b { font: 600 1.15rem/1 var(--display); } .map-gate i { width: 17px; height: 15px; border: 2.4px solid var(--paper); border-radius: 48% 52% 55% 45%; } .map-gate i[data-on='true'] { background: #ffc95e; }
+.place { position: relative; z-index: 1; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 0.5rem; background: none; border: 0; padding: 0.35rem 0.5rem; color: var(--ink); text-align: left; border-radius: 12px 20px 11px 17px / 18px 11px 20px 12px; transition: transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.place:hover:not(:disabled), .place:focus-visible { transform: scale(1.035); background: rgb(255 215 122 / 0.45); }
+.place[aria-pressed='true'] { background: #ffd77a; box-shadow: 0 0 0 2.5px var(--ink); }
+.place[data-done='true'] { opacity: 0.55; }
+.building { width: 105px; height: 119px; }
+.place-say { display: grid; gap: 0.12rem; line-height: 1.22; } .place-say b { font: 600 1.42rem/1 var(--display); }
+.place-say small { display: flex; align-items: center; gap: 0.25rem; font-size: 0.94rem; } .place-say .suits { color: #6b4a24; font-weight: 600; font-size: 0.88rem; }
+.piece { width: 30px; height: 30px; margin: -3px 0; }
+.place-say i { font-style: normal; display: flex; flex-wrap: wrap; gap: 0.1rem 0.6rem; min-height: 1.35rem; font-weight: 600; font-size: 0.92rem; } .place-say i span { display: inline-flex; align-items: center; gap: 0.25rem; }
+.place kbd { position: absolute; left: -0.3rem; top: -0.3rem; }
+.map-foot { display: grid; justify-items: center; gap: 0.7rem; max-width: 46rem; } .map-foot p { text-shadow: 0 1px 4px #000; } .map-foot b { color: #ffd46b; }
+.tally .award i { display: grid; } .tally .award strong { font: 600 1.3rem/1.05 var(--display); color: #a83219; }
+.tally .award em { grid-column: 2 / -1; font-style: normal; font-size: 0.9rem; color: #57515a; } .tally .award em[data-met='true'] { color: #0e6a4e; font-weight: 700; }
+.tally dl { grid-template-columns: repeat(5, auto); }
+@media (max-width: 800px) and (orientation: portrait) {
+  .camp:is(.jobs, .plan) { align-content: start; padding: max(0.8rem, env(safe-area-inset-top)) 0.7rem 1rem; }
+  .camp.plan .inktitle { font-size: 2.5rem; }
+  .night { font-size: 0.95rem; }
+  .jobs-in { grid-template-columns: 1fr; gap: 1rem; }
+  .job .sheet-in { padding: 1rem 1.2rem 1.1rem 0.8rem; gap: 0 0.6rem; } .portrait { width: 84px; height: 92px; align-self: start; } .job h2 { font-size: 1.8rem; }
+  .crew { gap: 0.6rem; padding: 0 0.4rem; }
+  .map-sheet .sheet-in { grid-template-columns: 1fr; grid-template-rows: none; gap: 0.3rem; padding: 0.9rem 0.9rem 3.8rem; min-height: 0; }
+  .map-ways, .map-fire { display: none; }
+  .place { grid-column: 1 !important; grid-row: auto !important; }
+  .building { width: 74px; height: 84px; }
+  .map-gate { right: 50%; top: auto; bottom: 0.9rem; translate: 50% 0; grid-auto-flow: column; align-items: center; padding: 0.45rem 1rem; border-radius: 9px 14px 8px 12px; } .map-gate b { order: -1; }
+  .tally dl { grid-template-columns: 1fr 1fr; }
+}
+@media (max-height: 520px) {
+  .camp:is(.jobs, .plan) { gap: 0.4rem; padding: 0.4rem 0.8rem; align-content: start; }
+  .camp.plan .inktitle { display: none; } .camp-say { font-size: 0.98rem; }
+  .night { font-size: 0.86rem; line-height: 1.3; } .night b { font-size: 1.1rem; }
+  .jobs-in { grid-template-columns: 1.35fr 1fr; gap: 1.1rem; } .job .sheet-in { padding: 0.7rem 1rem 0.8rem 0.6rem; gap: 0 0.6rem; font-size: 0.88rem; } .job h2 { font-size: 1.5rem; margin-bottom: 0.3rem; } .job dl { gap: 0.25rem; } .job dt { font-size: 0.82rem; } .job .secret { padding: 0.25rem 0.6rem 0.3rem; }
+  .portrait { width: 72px; height: 80px; } .crew { gap: 0.4rem; font-size: 0.86rem; } .crew b { font-size: 1.15rem; } .crew .plan { padding-top: 0.4rem; }
+  .jobs .inkbtn { font-size: 1.15rem; }
+  .map-sheet .sheet-in { min-height: 0; padding: 0.6rem 6.6rem 0.6rem 0.8rem; gap: 0.3rem 4.4rem; } .building { width: 66px; height: 75px; } .place-say b { font-size: 1.12rem; } .place-say small { font-size: 0.8rem; } .place-say .suits { font-size: 0.76rem; }
+  .map-gate { right: 0.8rem; padding: 0.5rem; } .map-fire { left: calc(50% - 2.9rem - 34px); top: calc(50% - 28px); width: 68px; height: 54px; }
+  .map-foot { font-size: 0.86rem; gap: 0.3rem; }
+}
+
+@media (max-width: 560px) and (orientation: portrait) { .corner { flex-direction: column-reverse; } .t-sig { top: calc(max(0.8rem, env(safe-area-inset-top)) + 7.6rem); } }

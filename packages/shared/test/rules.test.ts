@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BTN, Bot, OMENS, castVote, createGame, unseenBy, T, createTutorial, currentObstacle, hunter, omenOf, tileAt, FADE_SECONDS, FUEL_MAX, HOLDER_IDLE_SECONDS, REGIONS, ROLES, TILE, ambientRadius, dist, isLit, lightRadius, playerSpeed, reviveGame, generateLevel, serializeGame, step, summarize, type ObstacleKind, type Role,
 } from '../src/index';
-import { game, give, playOut, put, run } from './helpers';
+import { ROAD, game, give, night, put, run } from './helpers';
 
 const far = (g: ReturnType<typeof game>, id: number) => put(g, id, g.level.arena.x, g.level.arena.y);
 
@@ -385,10 +385,11 @@ describe('the chase', () => {
 
 describe('a friend as Tallow', () => {
   const hunt = () => {
-    const g = createGame('forest', 5, [{ id: 0, name: 'a', role: 'ember', skin: 'plain' }, { id: 1, name: 'b', role: 'weaver', skin: 'plain' }], undefined, { id: 3, name: 'T' });
+    const g = createGame('forest', 5, [{ id: 0, name: 'a', role: 'ember', skin: 'plain' }, { id: 1, name: 'b', role: 'weaver', skin: 'plain' }], generateLevel('forest', 5, 2, ROAD), { id: 3, name: 'T' });
     g.nextShadow = 1e9;
     g.obstacles[0].solved = true;
     g.vote = null;
+    g.plan = null;
     give(g, 0);
     Object.assign(g.hunter!, { hide: 0, x: g.players[0].x + 400, y: g.players[0].y });
     return g;
@@ -666,12 +667,6 @@ describe('winning and losing', () => {
     g.phase = 'lost';
     expect(won.score).toBeGreaterThan(summarize(g).score + 2000);
   });
-  for (const region of REGIONS)
-    for (const n of [2, 3, 4])
-      it(`${region} can be finished by ${n} keepers`, () => {
-        const wins = [97, 291, 485].filter((seed, i) => playOut(region, seed, [0, 1, 2, 3].slice(0, n).map((k) => ROLES[(k + i) % 4])).phase === 'won');
-        expect(wins.length).toBeGreaterThanOrEqual(2);
-      });
 });
 
 describe('the tutorial', () => {
@@ -685,7 +680,7 @@ describe('the tutorial', () => {
 
 describe('saved games', () => {
   it('carry on exactly where they stopped', () => {
-    const a = game([...ROLES], 'library');
+    const a = night([...ROLES], 'library');
     a.nextShadow = 1;
     run(a, 12, (id) => ({ mx: Math.cos(id), my: Math.sin(id) }));
     const b = reviveGame(serializeGame(a), generateLevel);

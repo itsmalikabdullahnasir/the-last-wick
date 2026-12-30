@@ -10,6 +10,8 @@ await p.waitForTimeout(700);
 await p.getByRole('button', { name: region }).click();
 await p.getByRole('button', { name: 'Set out' }).click();
 await p.waitForSelector('.game[data-ready=true]');
+await p.getByRole('button', { name: 'To the fire' }).click({ timeout: 4000 }).catch(() => {});
+await p.evaluate(() => (window.__lk.source.view.plan = null));
 await p.waitForTimeout(2600);
 await p.screenshot({ path: `${out}-intro.png` });
 await p.waitForTimeout(5600);

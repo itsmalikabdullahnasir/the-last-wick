@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REGIONS, T, connected, generateLevel, tileAt, tutorialLevel } from '../src/index';
+import { REGIONS, SITE_KINDS, T, connected, generateLevel, isArea, tileAt, tutorialLevel } from '../src/index';
 
 describe('levels', () => {
   it('are always connected, with every item and station reachable', () => {
@@ -10,13 +10,23 @@ describe('levels', () => {
     expect(Buffer.from(a.tiles)).toEqual(Buffer.from(generateLevel('forest', 42, 3).tiles));
     expect(Buffer.from(a.tiles)).not.toEqual(Buffer.from(generateLevel('forest', 43, 3).tiles));
   });
-  it('hold at least three kinds of two-keeper obstacles, never the same twice in a row', () => {
+  it('are three campfires with places around them, a guarded gate in the middle, the chase, and a last hurdle', () => {
     for (const region of REGIONS) for (let s = 0; s < 30; s++) {
-      const kinds = generateLevel(region, s, 4).obstacles.map((o) => o.kind);
-      expect(kinds).toHaveLength(8);
-      expect(kinds[5]).toBe('chase');
-      expect(new Set(kinds).size).toBeGreaterThanOrEqual(3);
-      kinds.forEach((k, i) => i && expect(k).not.toBe(kinds[i - 1]));
+      const lv = generateLevel(region, s, 4);
+      const kinds = lv.obstacles.map((o) => o.kind);
+      expect(kinds).toHaveLength(6);
+      expect([kinds[2], kinds[3]]).toEqual(['guard', 'chase']);
+      expect(new Set(kinds).size).toBe(6);
+      const gates = lv.obstacles.filter((o) => isArea(o.kind));
+      expect(lv.camps.map((c) => c.from)).toEqual([...gates.map((o) => o.i), 6]);
+      for (const o of gates) {
+        const here = lv.sites.filter((q) => q.area === o.i);
+        expect(here.length).toBe(o.planks);
+        expect(here.length).toBeGreaterThanOrEqual(2);
+        // Never the same place twice around one fire, and every place holds its own piece.
+        expect(new Set(here.map((q) => q.kind)).size).toBe(here.length);
+        for (const q of here) expect(lv.pickups.filter((p) => p.kind === 'plank' && p.note === q.i)).toHaveLength(1);
+      }
     }
   });
   it('give each region its own ground', () => {
@@ -25,9 +35,13 @@ describe('levels', () => {
     expect([has('carnival', T.BELT), has('cellar', T.WAX)]).toEqual([true, true]);
     expect([has('forest', T.ICE), has('library', T.BRAMBLE), has('mountain', T.SHALLOW)]).toEqual([false, false, false]);
   });
-  it('place more parts and fuel for bigger teams', () => {
+  it('visit every kind of place, and the tower, the hall and the mill first in the forest', () => {
+    const seen = new Set(REGIONS.flatMap((r) => [1, 2, 3, 4, 5].flatMap((s) => generateLevel(r, s, 2).sites.map((q) => q.kind))));
+    expect([...seen].sort()).toEqual([...SITE_KINDS].sort());
+    for (let s = 0; s < 10; s++) expect(generateLevel('forest', s, 2).sites.filter((q) => q.area === 0).map((q) => q.kind).sort()).toEqual(['hall', 'mill', 'tower']);
+  });
+  it('place more fuel for bigger teams', () => {
     const count = (n: number, kind: string) => generateLevel('forest', 5, n).pickups.filter((p) => p.kind === kind).length;
-    expect(count(4, 'plank')).toBeGreaterThan(count(2, 'plank'));
     expect(count(4, 'flask')).toBeGreaterThan(count(2, 'flask'));
   });
   it('hide side rooms with something worth the risk', () => {

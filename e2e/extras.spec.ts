@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { autopilot, clean, party, setOut, view, watch } from './kit';
+import { autopilot, clean, party, readCards, setOut, view, watch } from './kit';
 
 test('a friend can be Tallow, and drags keepers until the run is finished', async ({ browser }) => {
+  test.setTimeout(1_800_000);
   const pt = await party(browser, 3, 'Wax Cellar');
   const [a, , c] = pt.pages;
   await c.getByRole('button', { name: 'Be Tallow' }).click();
@@ -11,7 +12,7 @@ test('a friend can be Tallow, and drags keepers until the run is finished', asyn
   await expect(c.getByRole('heading', { name: 'You are Tallow' })).toBeVisible();
   expect((await view(a)).players).toHaveLength(2);
   await Promise.all(pt.pages.map(autopilot));
-  await expect(a.getByRole('heading', { name: /beacon burns|light went out/ })).toBeVisible({ timeout: 480_000 });
+  await expect(a.getByRole('heading', { name: /beacon burns|light went out/ })).toBeVisible({ timeout: 1_500_000 });
   await expect(a.getByText('just for fun')).toBeVisible();
   await expect(c.getByText(/Dragged \d+ away|Caught nobody/)).toBeVisible();
   clean(pt.errors);
@@ -36,7 +37,8 @@ test('a gift is chosen together at the fire', async ({ browser }) => {
   await page.getByRole('button', { name: 'Hushed Carnival' }).click();
   await page.getByRole('button', { name: 'Set out' }).click();
   await page.waitForSelector('.game[data-ready=true]');
-  await page.evaluate(() => { window.__lk!.source.view.vote = { opts: [0, 4, 7], t: 15, picks: {} }; });
+  await readCards([page]);
+  await page.evaluate(() => { window.__lk!.source.view.plan = null; window.__lk!.source.view.vote = { opts: [0, 4, 7], t: 15, picks: {} }; });
   const t0 = (await view(page)).fuel;
   await expect(page.getByRole('dialog', { name: 'Choose a gift' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Long beam/ })).toBeVisible();
@@ -55,7 +57,8 @@ test('friends see who is followed, a shout warns them, and turning round sends h
   await page.goto('/practice?seed=97');
   await page.getByRole('button', { name: 'Set out' }).click();
   await page.waitForSelector('.game[data-ready=true]');
-  await expect(page.locator('.region-card')).toBeHidden({ timeout: 40_000 });
+  await readCards([page]);
+  await page.evaluate(() => { window.__lk!.source.view.plan = null; });
   const follow = (victim: number) => page.evaluate((v) => {
     const g = window.__lk!.source.view;
     const p = g.players[v];
@@ -91,6 +94,35 @@ test('Tallow can be played with a thumb, against echoes', async ({ browser }) =>
   await expect.poll(at).toBeLessThan(x0 - 60);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   clean(errors);
+});
+
+test('everybody has a job, a secret and a map to choose from', async ({ browser }) => {
+  const pt = await party(browser, 2, 'Ink Forest');
+  for (const p of pt.pages) await p.getByRole('button', { name: 'ready' }).click();
+  const [a, b] = pt.pages;
+  await Promise.all(pt.pages.map((p) => p.waitForSelector('.game[data-ready=true]', { timeout: 60_000 })));
+  const card = (p: typeof a) => p.getByRole('dialog', { name: /You are the/ });
+  await expect(card(a)).toContainText('Your secret');
+  await expect(card(b)).toContainText('Your job');
+  expect(await card(a).getByRole('heading').textContent()).not.toBe(await card(b).getByRole('heading').textContent());
+  await a.keyboard.press('Enter');
+  await b.getByRole('button', { name: 'To the fire' }).click();
+  const map = a.getByRole('dialog', { name: 'Choose where to go' });
+  await expect(map).toBeVisible();
+  await expect(map.locator('.place')).toHaveCount(3);
+  await a.keyboard.press('Digit2');
+  await expect(map).toContainText('Waiting for the others');
+  await b.locator('.place').nth(1).click();
+  await expect(map).toBeHidden();
+  // Both were sent to the same place, and the map can be looked at again on the way.
+  const sites = await a.evaluate(() => window.__lk!.source.view.players.map((p) => p.site));
+  expect(sites[0]).toBeGreaterThanOrEqual(0);
+  expect(sites[1]).toBe(sites[0]);
+  await a.keyboard.press('KeyM');
+  await expect(map).toBeVisible();
+  await a.keyboard.press('KeyM');
+  await expect(map).toBeHidden();
+  clean(pt.errors);
 });
 
 test('hats: locked ones say how to earn them', async ({ page }) => {

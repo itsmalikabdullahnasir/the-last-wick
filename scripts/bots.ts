@@ -2,7 +2,7 @@
  * Plays real runs over the network with bot keepers, to test a deployed or local stack end to end.
  *   tsx scripts/bots.ts --web https://... --rt https://... --n 3 --region forest [--lose] [--room CODE] [--seconds 60] [--drop] [--hunt]
  */
-import { Bot, HunterBot, currentObstacle, PROTOCOL_VERSION, applySnapshot, createGame, packCmd, type Cmd, type GameEvent, type GameView, type Region, type ServerMsg } from '../packages/shared/src/index';
+import { Bot, HunterBot, currentObstacle, PROTOCOL_VERSION, applySnapshot, createGame, packCmd, undone, type Cmd, type GameEvent, type GameView, type Region, type ServerMsg } from '../packages/shared/src/index';
 
 const arg = (k: string, d = '') => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : (process.argv[i + 1]?.startsWith('--') || !process.argv[i + 1] ? 'true' : process.argv[i + 1]); };
 const WEB = arg('web', 'http://127.0.0.1:3100');
@@ -13,7 +13,7 @@ const lose = arg('lose') === 'true';
 const drop = arg('drop') === 'true';
 /** The last client plays Tallow. */
 const hunt = arg('hunt') === 'true';
-const limit = Number(arg('seconds', '900')) * 1000;
+const limit = Number(arg('seconds', '1500')) * 1000;
 const tag = `${region} n=${N}${lose ? ' lose' : ''}${drop ? ' drop' : ''}${hunt ? ' hunt' : ''}`;
 
 interface Client { ws: WebSocket; you: number; rk: string; view: GameView | null; over: Extract<ServerMsg, { t: 'over' }> | null; ready: Promise<void> }
@@ -81,6 +81,9 @@ const loop = setInterval(() => {
   cs.forEach((c, i) => {
     if (!c.view || c.ws.readyState !== WebSocket.OPEN || c.over) return;
     if (c.view.vote && c.view.vote.picks[c.you] === undefined && c.view.tick % 20 === 0 && c.view.hunter?.id !== c.you) { c.ws.send(JSON.stringify({ t: 'vote', i: i % 3 })); votes++; }
+    // Round the fire: go in pairs, the first pair to one place and the second to another.
+    const plan = c.view.plan;
+    if (plan && plan.picks[c.you] === undefined && c.view.tick % 20 === 0 && c.view.hunter?.id !== c.you) { const to = undone(c.view); if (to.length) c.ws.send(JSON.stringify({ t: 'site', i: to[(i >> 1) % to.length].i })); }
     const cmd = bots[i].think(c.view);
     if (lose) { cmd.mx = i ? Math.cos(i * 2) : 0; cmd.my = i ? Math.sin(i * 2) : 0; cmd.btn = 0; }
     cmd.seq = seq[i]++;

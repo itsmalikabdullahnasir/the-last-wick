@@ -60,7 +60,10 @@ function seize(g: GameState, s: ShadowState, p: PlayerState): void {
   p.grab = false;
   s.mode = 'drag';
   s.tm = DRAG_SECONDS;
+  p.ride = 0;
+  p.stats.dragged++;
   g.events.push({ k: 'dragged', p: p.id, x: p.x, y: p.y });
+  if (s.plan === 'human' && g.hunter) g.hunter.caught++;
 }
 
 function drag(g: GameState, s: ShadowState, steer: number | null): void {
@@ -101,7 +104,6 @@ function drag(g: GameState, s: ShadowState, steer: number | null): void {
   fall(g, p);
   if (s.plan === 'chase') s.mode = 'chase';
   else if (s.plan === 'human' && g.hunter) {
-    g.hunter.caught++;
     g.hunter.hide = 9;
     g.shadows = g.shadows.filter((q) => q !== s);
   } else leave(g, s, 'hushend');
@@ -116,7 +118,7 @@ export function stepHunt(g: GameState, input: Inputs): void {
     if (!g.hunter) summon(g, alive);
     return;
   }
-  if (s.plan === 'human') return;
+  if (s.plan === 'human' || s.plan === 'thief') return;
   s.tm -= DT;
   if (s.mode === 'drag') return drag(g, s, null);
   if (s.plan === 'chase') return stepChase(g, s, alive);
@@ -129,6 +131,7 @@ export function stepHunt(g: GameState, input: Inputs): void {
   const beamed = inBeam(g, s.x, s.y, 22);
   if (beamed || alive.some((p) => watches(p, s))) {
     s.mode = 'watched';
+    for (const p of alive) if (watches(p, s)) p.stats.watched += DT;
     if (beamed) s.hp -= DT / 5;
     if (s.hp <= 0) {
       g.lantern.fuel = Math.min(FUEL_MAX, g.lantern.fuel + 12);
@@ -256,6 +259,11 @@ function stepChase(g: GameState, s: ShadowState, alive: PlayerState[]): void {
 /* ---------- a friend as Tallow ---------- */
 
 export const HUNTER_SPEED = 160;
+/** While they rest round the fire he may walk where he likes, out of sight. */
+export function wait(g: GameState, h: HunterState, input: Inputs): void {
+  h.hide = Math.max(h.hide, 0.3);
+  stepHuman(g, h, [], input);
+}
 function stepHuman(g: GameState, h: HunterState, alive: PlayerState[], input: Inputs): void {
   const cmd = h.connected ? input(h) : null;
   h.grabCd = Math.max(0, h.grabCd - DT);

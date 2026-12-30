@@ -1,8 +1,10 @@
 /** Tunable game rules. Everything here is shared by the server, the client's prediction and the tests. */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 export const TILE = 48;
 export const ROWS = 26;
+/** Height of a full night, with places above and below the road. */
+export const FULL_ROWS = 58;
 export const TICK_RATE = 20;
 export const DT = 1 / TICK_RATE;
 export const MAX_PLAYERS = 4;
@@ -77,6 +79,29 @@ export const VOTE_SECONDS = 15;
 export const WARMTH_MAX = 5;
 export const WARMTH_SECONDS = 24;
 
+/** A small candle lit from the lantern, for whoever leaves it. It only burns down away from the big light. */
+export const CANDLE_SECONDS = 65;
+export const CANDLE_RADIUS = 104;
+export const CANDLE_LOW = 14;
+export const CANDLE_COST = 2;
+export const TORCH_RADIUS = 135;
+export const TORCH_REACH = 110;
+/** A campfire keeps people safe and slowly fills the lantern. */
+export const CAMP_RADIUS = 165;
+export const CAMP_FILL = 5;
+export const PLAN_SECONDS = 45;
+/** How often the last campfire takes everyone back before the night is lost. */
+export const TRIES = 2;
+/** A piece from one of the places is heavy. */
+export const PIECE_SPEED = 0.76;
+export const WARD_SECONDS = 5;
+export const WARD_WALL = 125;
+export const FIRE_SECONDS = 7;
+export const SIGN_SECONDS = 7;
+/** The final run: a head start, then the ground goes at this speed. */
+export const ESCAPE_HEAD = 4.5;
+export const ESCAPE_SPEED = 112;
+
 export const THREAD_RANGE = 340;
 export const THREAD_BREAK = 460;
 export const THREAD_SECONDS = 12;
@@ -93,6 +118,11 @@ export const REGIONS = ['forest', 'library', 'mountain', 'carnival', 'cellar'] a
 export type Region = (typeof REGIONS)[number];
 
 export const ABILITY_COOLDOWN: Record<Role, number> = { ember: 1.2, weaver: 14, warden: 9, moth: 12 };
+
+/** What each keeper weighs on the old scale, and what the scale wants to see. */
+export const ROLE_WEIGHT: Record<Role, number> = { moth: 1, weaver: 2, ember: 3, warden: 4 };
+export const STONE_WEIGHTS = [1, 2, 3, 5] as const;
+export const SCALE_GOAL = 12;
 
 export const EMOTES = ['cheer', 'thanks', 'sorry', 'laugh'] as const;
 export type Emote = (typeof EMOTES)[number];

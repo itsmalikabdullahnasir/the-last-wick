@@ -5,14 +5,14 @@ import type { Controls } from '@/game/controls';
 import type { Hint } from '@/game/hints';
 
 const ABILITY: Record<Role, { d: string; label: string }> = {
-  ember: { label: 'Toss fuel', d: 'M12 22 C5 20 4 14 7 10 C8 13 10 12 10 9 C10 6 11 3 13 1 C13 6 19 8 19 14 C19 19 16 22 12 22Z' },
+  ember: { label: 'Fire', d: 'M12 22 C5 20 4 14 7 10 C8 13 10 12 10 9 C10 6 11 3 13 1 C13 6 19 8 19 14 C19 19 16 22 12 22Z' },
   weaver: { label: 'Thread', d: 'M3 6 C9 1 9 13 13 11 C18 8 14 19 21 18 M3 6 L3 6.1 M21 18 L21 18.1' },
-  warden: { label: 'Ward', d: 'M4 4 H20 V12 C20 18 16 21 12 22 C8 21 4 18 4 12Z M12 7 V17 M8 11 H16' },
+  warden: { label: 'Ring', d: 'M4 4 H20 V12 C20 18 16 21 12 22 C8 21 4 18 4 12Z M12 7 V17 M8 11 H16' },
   moth: { label: 'Reveal', d: 'M12 6 V19 M12 9 C4 0 0 10 11 13 M12 9 C20 0 24 10 13 13 M12 14 C6 12 4 21 12 18 M12 14 C18 12 20 21 12 18' },
 };
 
 /** Left thumb walks. Right thumb acts; the lantern buttons can be dragged to aim. */
-export function TouchPad({ controls, role, holding, hint, evil, spy, onWheel, onShout }: { controls: Controls; role: Role; holding: boolean; hint: Hint | null; evil: boolean; spy: boolean; onWheel: () => void; onShout: () => void }) {
+export function TouchPad({ controls, role, holding, candle, hint, evil, spy, onWheel, onShout }: { controls: Controls; role: Role; holding: boolean; candle: boolean; hint: Hint | null; evil: boolean; spy: boolean; onWheel: () => void; onShout: () => void }) {
   const zone = useRef<HTMLDivElement>(null);
   const base = useRef<HTMLDivElement>(null);
   const knob = useRef<HTMLDivElement>(null);
@@ -136,6 +136,7 @@ export function TouchPad({ controls, role, holding, hint, evil, spy, onWheel, on
         <>
           <button type="button" className="tbtn t-main" data-live={!!hint && hint.key !== 'none'} aria-label={hint?.text ?? 'Use'} {...hold(BTN.ACT)}><svg viewBox="0 0 24 24"><path d="M8 22 L7 13 C4 11 4 8 6 9 L8 11 L8 4 C8 2 10 2 10 4 L11 9 L11 3 C11 1 13 1 13 3 L14 9 L15 4 C15 2 17 2 17 5 L17 14 L15 22" /></svg><span>Use</span></button>
           <button type="button" className={`tbtn t-two role-${role}`} aria-label={ABILITY[role].label} {...hold(BTN.ABILITY)}><svg viewBox="0 0 24 24"><path d={ABILITY[role].d} /></svg><span>{ABILITY[role].label}</span></button>
+          {candle && <button type="button" className="tbtn t-three" data-live={hint?.key === 'throw'} aria-label="Light a candle" {...hold(BTN.THROW)}><svg viewBox="0 0 24 24"><path d="M9 22 V12 H15 V22Z M12 12 V9 M12 9 C9 7 11 4 12 2 C13 4 15 7 12 9Z" /></svg><span>Candle</span></button>}
         </>
       )}
     </div>

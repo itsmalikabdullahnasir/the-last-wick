@@ -5,15 +5,15 @@ import type { GameView } from '../packages/shared/src/index';
 interface Brain { think(v: GameView): { mx: number; my: number; aim: number; btn: number } }
 declare global {
   interface Window {
-    __lk?: { source: { view: GameView; you: number; cut?: () => void; vote(i: number): void }; play: { corrections: number[]; frames: number[]; b: { controls: { read: unknown } } } };
-    LK?: { Bot: new (slot: number) => Brain; HunterBot: new () => Brain };
+    __lk?: { source: { view: GameView; you: number; cut?: () => void; vote(i: number): void; site(i: number): void }; play: { corrections: number[]; frames: number[]; b: { controls: { read: unknown } } } };
+    LK?: { Bot: new (slot: number) => Brain; HunterBot: new () => Brain; undone(v: GameView): { i: number }[] };
   }
 }
 
 let bundle: Promise<string> | null = null;
 /** The bot brain, bundled for the page. It lives in the tests only, never in the shipped game. */
 const brain = () =>
-  (bundle ??= build({ entryPoints: ['packages/shared/src/bot.ts'], bundle: true, format: 'iife', globalName: 'LK', write: false, target: 'es2022' }).then((r) => r.outputFiles[0].text));
+  (bundle ??= build({ entryPoints: ['packages/shared/src/index.ts'], bundle: true, format: 'iife', globalName: 'LK', write: false, target: 'es2022' }).then((r) => r.outputFiles[0].text));
 
 export function watch(p: Page, who = ''): string[] {
   const errors: string[] = [];
@@ -30,6 +30,12 @@ export async function autopilot(p: Page): Promise<void> {
     const bot = source.view.hunter?.id === source.you ? new window.LK!.HunterBot() : new window.LK!.Bot(source.you);
     // At a campfire it asks for the second gift, like a person pressing 2.
     window.setInterval(() => source.view.vote && source.view.vote.picks[source.you] === undefined && source.vote(1), 900);
+    // And when the map comes out, everybody goes to the first place that is left.
+    window.setInterval(() => {
+      const v = source.view;
+      const to = v.plan && v.plan.picks[source.you] === undefined && v.hunter?.id !== source.you && window.LK!.undone(v)[0];
+      if (to) source.site(to.i);
+    }, 700);
     play.b.controls.read = () => ({ ...bot.think(source.view), free: false });
   });
 }
@@ -65,9 +71,19 @@ export async function party(browser: Browser, n: number, region: string, o: { ph
   }
   return { pages, contexts, url, errors };
 }
+/** Everybody reads who they are tonight, and puts the card away. Tallow gets no card. */
+export async function readCards(pages: Page[]): Promise<void> {
+  await Promise.all(pages.map(async (p) => {
+    if (await p.evaluate(() => window.__lk!.source.view.hunter?.id === window.__lk!.source.you)) return;
+    const b = p.getByRole('button', { name: 'To the fire' });
+    await b.click();
+    await expect(b).toBeHidden();
+  }));
+}
 export async function setOut(pt: Party): Promise<void> {
   for (const p of pt.pages) await p.getByRole('button', { name: 'ready' }).click();
   await Promise.all(pt.pages.map((p) => p.waitForSelector('.game[data-ready=true]', { timeout: 60_000 })));
+  await readCards(pt.pages);
 }
 /** Missing favicons and the like are errors too: a clean console is part of being finished. */
 export const clean = (errors: string[]) => {

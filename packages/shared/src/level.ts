@@ -1,10 +1,17 @@
-import { ROWS, TILE, clamp, makeRng, tuningFor, type Region } from './constants';
+import { FULL_ROWS, ROWS, TILE, clamp, makeRng, tuningFor, type Region } from './constants';
 import { FLAMES, type Flame } from './boons';
+import { PLANS, SITE_D, SITE_KINDS, SITE_W, type SiteKind } from './sites';
 import { OMENS, omenOf, type Omen } from './story';
 
-export const T = { WALL: 0, FLOOR: 1, CHASM: 2, GATE: 3, STONES: 4, BRIDGE: 5, BRAMBLE: 6, SHALLOW: 7, ICE: 8, /** Solid, but drawn as open ground: the foot of the beacon. */ BLOCK: 9, /** Carnival floors that carry you along. */ BELT: 10, /** Cold wax: slow going unless the light softens it. */ WAX: 11 } as const;
+export const T = { WALL: 0, FLOOR: 1, CHASM: 2, GATE: 3, STONES: 4, BRIDGE: 5, BRAMBLE: 6, SHALLOW: 7, ICE: 8, /** Solid, but drawn as open ground: the foot of the beacon. */ BLOCK: 9, /** Carnival floors that carry you along. */ BELT: 10, /** Cold wax: slow going unless the light softens it. */ WAX: 11,
+  /** Opens and shuts: see `doors`. */ DOOR: 12, /** A basin that is dry while its door is open. */ FLOOD: 13, /** Floor that only exists in the lantern's light. */ STEP: 14, /** The lantern goes no further. */ SILL: 15,
+  /** Solid while lit. */ PALE: 16, /** Solid while dark. */ DARK: 17, /** Only a raft crosses it. */ DEEP: 18, /** Falls away during the last run. */ CRUMBLE: 19 } as const;
 
-export type ObstacleKind = 'plates' | 'bridge' | 'relay' | 'heavy' | 'mirrors' | 'code' | 'chain' | 'chimes' | 'chase';
+export type ObstacleKind = 'plates' | 'bridge' | 'relay' | 'heavy' | 'mirrors' | 'code' | 'chain' | 'chimes' | 'chase' | AreaKind;
+/** The big gates. Each closes a whole area, asks for a piece from every place in it, and then sets a puzzle of its own. */
+export const AREA_KINDS = ['map', 'scale', 'shadow', 'guard'] as const;
+export type AreaKind = (typeof AREA_KINDS)[number];
+export const isArea = (k: ObstacleKind | undefined): k is AreaKind => AREA_KINDS.includes(k as AreaKind);
 export interface Pt { x: number; y: number }
 export interface ObstacleDef {
   i: number;
@@ -27,10 +34,40 @@ export interface ObstacleDef {
   /** chase: crossing this line wakes him. */
   startX: number;
 }
+/** A place with a piece in it, beside a campfire. */
+export interface SiteDef {
+  i: number;
+  kind: SiteKind;
+  /** The big gate that needs its piece. */
+  area: number;
+  /** Tile column of its left side, the row of its porch, and whether it lies above (-1) or below (1) the porch. */
+  c0: number;
+  row0: number;
+  dir: 1 | -1;
+  flip: boolean;
+  door: Pt;
+  /** A spot on the road outside, out of the light's reach. */
+  back: Pt;
+  post: Pt;
+  prize: Pt;
+  mid: Pt;
+  stations: Pt[];
+  hands: Pt[];
+  /** Doors by letter, the one that opens for good when the piece is taken, and a shortcut to the gate (-1 if none). */
+  doors: number[];
+  perm: number;
+  short: number;
+  /** hall: which door is the right one in each row. */
+  code: number[];
+}
+export interface CampDef extends Pt { /** The obstacle this fire comes before. */ from: number }
+/** A lever at one place that opens a store at another. */
+export interface LinkDef { lever: Pt; door: number; store: Pt }
+export interface EscapeDef { door: number; /** Where the ground starts to go. */ x0: number; exit: Pt }
 export type PickupKind = 'flask' | 'plank' | 'memory' | 'relic';
 /** Optional rooms off the road. The lantern struggles there. */
 export interface RoomDef { x: number; y: number; r: number; kind: 'bowl' | 'relic'; flame: Flame }
-export interface PickupDef { kind: PickupKind; x: number; y: number; hidden: boolean; section: number; /** Which memory this is. */ note: number }
+export interface PickupDef { kind: PickupKind; x: number; y: number; hidden: boolean; section: number; /** Which memory this is, or which place a piece belongs to. */ note: number }
 export type BossKind = 'stag' | 'eel' | 'moth' | 'master' | 'tallow';
 export interface Level {
   region: Region;
@@ -52,24 +89,39 @@ export interface Level {
   rooms: RoomDef[];
   omen: Omen;
   tutorial: boolean;
+  sites: SiteDef[];
+  /** How many doors there are. Tiles that open and shut point at one of them. */
+  doors: number;
+  torches: Pt[];
+  camps: CampDef[];
+  links: LinkDef[];
+  escape: EscapeDef | null;
 }
 
 export const BOSS_OF: Record<Region, BossKind> = { forest: 'stag', library: 'eel', mountain: 'moth', carnival: 'master', cellar: 'tallow' };
-/** Each region leans on its own mix; the first obstacle is always a gentle one. */
-const POOLS: Record<Region, { first: ObstacleKind; rest: ObstacleKind[] }> = {
-  forest: { first: 'plates', rest: ['bridge', 'heavy', 'relay', 'chain', 'chimes', 'mirrors'] },
-  library: { first: 'bridge', rest: ['mirrors', 'heavy', 'relay', 'code', 'plates', 'chimes'] },
-  mountain: { first: 'relay', rest: ['mirrors', 'plates', 'heavy', 'bridge', 'chain', 'code'] },
-  carnival: { first: 'chimes', rest: ['code', 'plates', 'relay', 'heavy', 'mirrors', 'chain'] },
-  cellar: { first: 'chain', rest: ['chimes', 'relay', 'bridge', 'code', 'mirrors', 'heavy'] },
+/** What lies on the road between two areas, by region. */
+const ROAD: Record<Region, { cross: ObstacleKind[]; last: ObstacleKind[] }> = {
+  forest: { cross: ['relay', 'bridge', 'heavy'], last: ['plates', 'chain', 'chimes'] },
+  library: { cross: ['bridge', 'relay', 'heavy'], last: ['code', 'mirrors', 'chimes'] },
+  mountain: { cross: ['relay', 'bridge'], last: ['mirrors', 'chain', 'code'] },
+  carnival: { cross: ['heavy', 'relay', 'bridge'], last: ['chimes', 'code', 'plates'] },
+  cellar: { cross: ['relay', 'heavy', 'bridge'], last: ['chain', 'mirrors', 'chimes'] },
 };
-/** The chase always comes here: late enough to know him, early enough to breathe before the finale. */
-const CHASE_AT = 5;
+/** Places in each of the three areas. */
+const PLACES = [3, 2, 2];
+/** The first night in the forest always starts with these. */
+const FIRST: SiteKind[] = ['tower', 'hall', 'mill'];
 
 const SECTION_W = 27;
 const CHASE_W = 74;
-const widthOf = (k: ObstacleKind) => (k === 'chase' ? CHASE_W : SECTION_W);
+const AREA_W = 64;
+const widthOf = (k: ObstacleKind) => (k === 'chase' ? CHASE_W : isArea(k) ? AREA_W : SECTION_W);
 const ARENA_W = 30;
+const ESCAPE_W = 48;
+/** The road through a full night, and the porch rows of the places above and below it. */
+const ROAD_ROW = 29;
+const TOP_ROW = 19;
+const LOW_ROW = 38;
 const at = (c: number, r: number): Pt => ({ x: (c + 0.5) * TILE, y: (r + 0.5) * TILE });
 
 export function generateLevel(region: Region, seed: number, n: number, kindsOverride?: ObstacleKind[]): Level {
@@ -85,27 +137,31 @@ function build(region: Region, seed: number, layoutSeed: number, n: number, kind
   const ri = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
   const tune = tuningFor(n);
 
+  const mix = <A,>(list: readonly A[]): A[] => {
+    const out = [...list];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = ri(0, i);
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  };
+  const full = !kindsOverride || kindsOverride.some(isArea);
   let kinds: ObstacleKind[];
   if (kindsOverride) kinds = kindsOverride;
   else {
-    const pool = POOLS[region];
-    const rest = [...pool.rest];
-    // Shuffle until no obstacle repeats back to back.
-    for (let tries = 0; tries < 60; tries++) {
-      for (let i = rest.length - 1; i > 0; i--) {
-        const j = ri(0, i);
-        [rest[i], rest[j]] = [rest[j], rest[i]];
-      }
-      if ([pool.first, ...rest].every((k, i, all) => i === 0 || all[i - 1] !== k)) break;
-    }
-    kinds = [pool.first, ...rest];
-    kinds.splice(CHASE_AT, 0, 'chase');
+    const gates = mix(['map', 'scale', 'shadow'] as ObstacleKind[]);
+    kinds = [gates[0], mix(ROAD[region].cross)[0], 'guard', 'chase', gates[1], mix(ROAD[region].last)[0]];
+  }
+  const places = mix(SITE_KINDS);
+  if (region === 'forest') {
+    const rest = places.filter((k) => !FIRST.includes(k));
+    places.splice(0, places.length, ...mix(FIRST), ...rest);
   }
 
   const xs = kinds.map((_, i) => kinds.slice(0, i).reduce((a, k) => a + widthOf(k), 0));
   const road = kinds.reduce((a, k) => a + widthOf(k), 0);
-  const w = road + ARENA_W;
-  const h = ROWS;
+  const w = road + ARENA_W + (full ? ESCAPE_W : 0);
+  const h = full ? FULL_ROWS : ROWS;
   const tiles = new Uint8Array(w * h);
   const owner = new Int8Array(w * h).fill(-1);
   const inside = (c: number, r: number) => c >= 1 && r >= 1 && c < w - 1 && r < h - 1;
@@ -132,17 +188,53 @@ function build(region: Region, seed: number, layoutSeed: number, n: number, kind
   const obstacles: ObstacleDef[] = [];
   const pickups: PickupDef[] = [];
   const nooks: { c: number; r: number; s: number; mouth: [number, number] }[] = [];
-  let rowIn = ri(10, 15);
-  const start = at(4, rowIn);
+  let rowIn = full ? ROAD_ROW : ri(10, 15);
+  const start = full && isArea(kinds[0]) ? at(24, rowIn) : at(4, rowIn);
   disc(4, rowIn, 3.4);
   const exits: number[] = [];
+  const sites: SiteDef[] = [];
+  const torches: Pt[] = [];
+  const camps: CampDef[] = [];
+  const links: LinkDef[] = [];
+  const rooms: RoomDef[] = [];
+  let doors = 0;
+  /** Which corner of an area holds what, decided while carving and filled in after the terrain. */
+  const plots: { s: number; slot: number; site: boolean }[] = [];
+  const porch = (x0: number, slot: number) => ({ c: x0 + (slot % 2 ? 44 : 15), r: slot < 2 ? TOP_ROW : LOW_ROW, dir: (slot < 2 ? -1 : 1) as 1 | -1 });
+  let area = 0;
 
   // Pass 1: carve caves.
   /** Points along the chase, used to scatter things to trip on. */
   const run: [number, number][] = [];
   kinds.forEach((kind, s) => {
     const x0 = xs[s];
-    const rowOut = clamp(rowIn + ri(-5, 5), 9, h - 10);
+    if (isArea(kind)) {
+      exits.push(ROAD_ROW);
+      const hub = x0 + 30;
+      corridor(x0 + 1, rowIn, hub, ROAD_ROW, 2.3);
+      disc(hub, ROAD_ROW, 6.6);
+      corridor(hub, ROAD_ROW, x0 + 53, ROAD_ROW, 2.2);
+      disc(x0 + 53, ROAD_ROW, 6);
+      camps.push({ ...at(hub, ROAD_ROW), from: s });
+      const slots = mix([0, 1, 2, 3]);
+      const many = PLACES[Math.min(2, area)];
+      slots.forEach((slot, k) => {
+        const p = porch(x0, slot);
+        const out = p.r - p.dir * 4;
+        plots.push({ s, slot, site: k < many });
+        disc(p.c, p.r - p.dir * 2, 2.6, 0.4);
+        corridor(p.c, p.r - p.dir, p.c, out, 1.9);
+        corridor(p.c, out, hub, ROAD_ROW, 1.8);
+        // The two on the left are also joined by a path of their own, so the road is never the only way.
+        if (slot % 2 === 0) corridor(p.c, p.r - p.dir * 2, x0 + 7, ROAD_ROW, 1.5);
+        torches.push(at(p.c + (slot % 2 ? -2 : 2), out));
+      });
+      torches.push(at(x0 + 41, ROAD_ROW - 1));
+      area++;
+      rowIn = ROAD_ROW;
+      return;
+    }
+    const rowOut = full ? clamp(rowIn + ri(-5, 5), ROAD_ROW - 7, ROAD_ROW + 7) : clamp(rowIn + ri(-5, 5), 9, h - 10);
     exits.push(rowOut);
     if (kind === 'chase') {
       // One long winding road and nowhere to hide.
@@ -151,7 +243,7 @@ function build(region: Region, seed: number, layoutSeed: number, n: number, kind
       const legs = Math.floor((CHASE_W - 11) / 7);
       for (let k = 1; k <= legs; k++) {
         const nc = x0 + 1 + k * 7;
-        const nr = k === legs ? rowOut : clamp(r + (rnd() < 0.5 ? -1 : 1) * ri(3, 6), 6, h - 7);
+        const nr = k === legs ? rowOut : clamp(r + (rnd() < 0.5 ? -1 : 1) * ri(3, 6), full ? ROAD_ROW - 11 : 6, full ? ROAD_ROW + 11 : h - 7);
         corridor(c, r, nc, nr, 2.5);
         run.push([nc, nr], [Math.round((c + nc) / 2), Math.round((r + nr) / 2)]);
         c = nc;
@@ -188,6 +280,7 @@ function build(region: Region, seed: number, layoutSeed: number, n: number, kind
   const ay = clamp(rowIn, 12, h - 13);
   corridor(road - 1, rowIn, ax - 6, ay, 2.4);
   disc(ax, ay, 10.4, 0.5);
+  if (full) camps.push({ ...at(road + 1, rowIn), from: kinds.length });
 
   // Region terrain, before the obstacles stamp over it.
   const ph1 = rnd() * 10;
@@ -206,6 +299,84 @@ function build(region: Region, seed: number, layoutSeed: number, n: number, kind
           if (inside(c, r) && tiles[r * w + c] === T.FLOOR) tiles[r * w + c] = T.BRAMBLE;
     }
   }
+
+  /** The room before a big gate, and the puzzle in it. */
+  const areaGate = (def: ObstacleDef, kind: AreaKind, g0: number, gr: number) => {
+    const cx = g0 - 8;
+    def.planks = plots.filter((p) => p.s === def.i && p.site).length;
+    for (let r = gr - 5; r <= gr + 5; r++) for (let c = cx - 6; c <= g0 - 1; c++) if (Math.abs(r - gr) <= 4 || Math.abs(c - cx) <= 5) set(c, r, T.FLOOR);
+    if (kind === 'map') {
+      for (const r of [-3, 0, 3]) for (const c of [-3, -1, 1, 3]) def.stations.push(at(cx + c, gr + r));
+      def.seals = [...[-3, -1, 1, 3].map((c) => at(cx + c, gr - 5)), ...[-3, 0, 3].map((r) => at(cx - 5, gr + r))];
+      while (def.code.length < 3) {
+        const k = ri(0, 11);
+        if (!def.code.includes(k)) def.code.push(k);
+      }
+    } else if (kind === 'scale') {
+      def.stations = [at(cx + 2, gr), at(cx - 3, gr - 4), at(cx + 1, gr - 5), at(cx - 3, gr + 4), at(cx + 1, gr + 5)];
+    } else if (kind === 'shadow') {
+      def.stations = [at(g0 - 8, gr)];
+      const x = g0 * TILE - 6;
+      def.seals = (n >= 4 ? [-3.1, 0, 3.1] : [-2.5, 2.5]).map((d) => ({ x, y: (gr + 0.5 + d) * TILE }));
+    } else def.stations = [at(g0 - 5, gr)];
+  };
+
+  /** Stamps one of the places onto the map. */
+  const stamp = (s: number, slot: number, kind: SiteKind) => {
+    const p = porch(xs[s], slot);
+    const flip = rnd() < 0.5;
+    const c0 = p.c - 11;
+    const cell = (u: number, v: number): [number, number] => [c0 + (flip ? SITE_W - 1 - u : u), p.r + p.dir * v];
+    const pt = (u: number, v: number) => at(...cell(u, v));
+    const site: SiteDef = {
+      i: sites.length, kind, area: s, c0, row0: p.r, dir: p.dir, flip, door: pt(11, 0), back: at(p.c, p.r - p.dir * 4), post: pt(11, 1), prize: pt(11, 13), mid: pt(11, 7),
+      stations: [], hands: [], doors: [], perm: doors++, short: -1, code: kind === 'hall' ? [ri(0, 2), ri(0, 2), ri(0, 2)] : [],
+    };
+    const letter = (k: number) => {
+      while (site.doors.length <= k) site.doors.push(doors++);
+      return site.doors[k];
+    };
+    PLANS[kind].forEach((line, i) => {
+      const v = SITE_D - 1 - i;
+      for (let u = 0; u < SITE_W; u++) {
+        const ch = line[u];
+        const [c, r] = cell(u, v);
+        const water = kind === 'raft' && 'wWh'.includes(ch);
+        if (ch === '#') set(c, r, T.WALL);
+        else if (ch === '~') set(c, r, T.CHASM);
+        else if (ch === '=') set(c, r, T.STEP, site.perm);
+        else if (ch === 'i') set(c, r, T.SILL);
+        else if (ch === 'L') set(c, r, T.PALE, site.perm);
+        else if (ch === 'D') set(c, r, T.DARK, site.perm);
+        else if (ch >= 'a' && ch <= 'd') set(c, r, T.DOOR, letter(ch.charCodeAt(0) - 97));
+        else if (ch >= 'A' && ch <= 'C') set(c, r, T.FLOOD, letter(ch.charCodeAt(0) - 65));
+        else set(c, r, water ? T.DEEP : T.FLOOR);
+        if (ch >= '1' && ch <= '9') site.stations[Number(ch) - 1] = pt(u, v);
+        else if (ch === 'P') site.prize = pt(u, v);
+        else if (ch === 'H') site.post = pt(u, v);
+        else if (ch === 'W') site.mid = pt(u, v);
+        else if (ch === 'T') torches.push(pt(u, v));
+        else if (ch === 'F') pickups.push({ kind: 'flask', ...pt(u, v), hidden: false, section: s, note: -1 });
+        else if (ch === 'h') (kind === 'raft' ? site.hands : hands).push(pt(u, v));
+      }
+    });
+    pickups.push({ kind: 'plank', ...site.prize, hidden: false, section: s, note: site.i });
+    if (slot % 2) {
+      // A way straight to the big gate, once the piece has been taken.
+      site.short = doors++;
+      const row = p.r - p.dir;
+      const g = xs[s];
+      for (let c = p.c; c <= g + 58; c++) for (const r of [row, row - p.dir]) set(c, r, T.FLOOR);
+      for (let c = g + 47; c <= g + 59; c++) if (c < g + 56 || c > g + 58) set(c, row - p.dir * 2, T.WALL);
+      for (let c = g + 56; c <= g + 58; c++) {
+        set(c, row - p.dir * 2, T.DOOR, site.short);
+        for (let k = 3; k <= 5; k++) set(c, row - p.dir * k, T.FLOOR);
+      }
+    }
+    sites.push(site);
+    return { site, cell };
+  };
+  const hands: Pt[] = [];
 
   // Pass 2: obstacles.
   kinds.forEach((kind, s) => {
@@ -262,6 +433,11 @@ function build(region: Region, seed: number, layoutSeed: number, n: number, kind
         obstacles.push(def);
         return;
       }
+      if (isArea(kind)) {
+        areaGate(def, kind, g0, gr);
+        obstacles.push(def);
+        return;
+      }
       if (kind !== 'heavy') def.planks = tune.shards;
       if (kind === 'plates') {
         const pads: [number, number][] = n === 2 ? [[cx, gr - 4], [cx, gr + 4]] : [[cx, gr - 5], [cx, gr + 5], [cx - 6, gr]];
@@ -308,6 +484,8 @@ function build(region: Region, seed: number, layoutSeed: number, n: number, kind
         def.heavy = at(end - 16, gr);
       }
     }
+    // On a full night the pieces come from the places, so the road itself asks for hands only.
+    if (full) def.planks = 0;
     obstacles.push(def);
   });
 
@@ -325,7 +503,43 @@ function build(region: Region, seed: number, layoutSeed: number, n: number, kind
     return at(c, r);
   };
   let note = 0;
+  let nth = 0;
+  let placed = 0;
+  const flames = [...FLAMES].filter((f) => f !== 'gold');
   kinds.forEach((kind, s) => {
+    if (isArea(kind)) {
+      const x0 = xs[s];
+      const mine: { site: SiteDef; cell: (u: number, v: number) => [number, number] }[] = [];
+      for (const p of plots.filter((q) => q.s === s)) {
+        if (p.site) {
+          mine.push(stamp(s, p.slot, places[placed++]));
+          continue;
+        }
+        // An empty corner has a side room instead: a strange flame, or a chest.
+        const q = porch(x0, p.slot);
+        const r = q.r + q.dir * 6;
+        corridor(q.c, q.r, q.c, r, 1);
+        disc(q.c, r, 2.7, 0.3);
+        const bowl = rooms.filter((o) => o.kind === 'bowl').length <= rooms.filter((o) => o.kind === 'relic').length && flames.length > 0;
+        rooms.push({ ...at(q.c, r), r: 3.6 * TILE, kind: bowl ? 'bowl' : 'relic', flame: bowl ? flames.splice(ri(0, flames.length - 1), 1)[0] : 'gold' });
+        if (!bowl) pickups.push({ kind: 'relic', ...at(q.c, r), hidden: false, section: s, note: -1 });
+        pickups.push({ kind: 'flask', ...at(q.c + 1, r + q.dir), hidden: false, section: s, note: -1 });
+      }
+      if (mine.length > 1) {
+        // A lever at the first place opens a store at the second.
+        const [a, b] = mine;
+        const door = doors++;
+        for (let v = 0; v <= 2; v++) for (let u = 2; u <= 4; u++) set(...b.cell(u, v), T.FLOOR);
+        set(...b.cell(5, 1), T.FLOOR);
+        set(...b.cell(6, 1), T.DOOR, door);
+        links.push({ lever: at(...a.cell(14, 1)), door, store: at(...b.cell(3, 1)) });
+        for (const v of [0, 2]) pickups.push({ kind: 'flask', ...at(...b.cell(3, v)), hidden: false, section: s, note: -1 });
+      }
+      for (const [c, r] of [[x0 + 23, ROAD_ROW - 2], [x0 + 46, ROAD_ROW + 1]]) pickups.push({ kind: 'flask', ...freeSpot(c, r), hidden: false, section: s, note: -1 });
+      for (const r of nth < 2 ? [ROAD_ROW - 5, ROAD_ROW + 5] : [ROAD_ROW - 5]) pickups.push({ kind: 'memory', ...freeSpot(x0 + 11, r), hidden: true, section: s, note: note++ });
+      nth++;
+      return;
+    }
     if (kind === 'chase') {
       pickups.push({ kind: 'flask', ...at(xs[s] + CHASE_W - 9, exits[s] - 2), hidden: false, section: s, note: -1 });
       return;
@@ -359,9 +573,8 @@ function build(region: Region, seed: number, layoutSeed: number, n: number, kind
   footing(tiles, w, beacon);
 
   // Side rooms are dug into solid wall, off the road, with a narrow way in.
-  const rooms: RoomDef[] = [];
   const spare = [...FLAMES].filter((f) => f !== 'gold');
-  for (let tries = 0; tries < 260 && rooms.length < 3; tries++) {
+  for (let tries = 0; tries < 260 && !full && rooms.length < 3; tries++) {
     const s = ri(1, kinds.length - 1);
     if (kinds[s] === 'chase' || rooms.some((q) => Math.abs(q.x - (xs[s] + 13) * TILE) < 14 * TILE)) continue;
     const c = xs[s] + ri(4, SECTION_W - 11);
@@ -392,27 +605,52 @@ function build(region: Region, seed: number, layoutSeed: number, n: number, kind
   // Puddles lie in open dark ground, well clear of anything the keepers must stand on.
   const omen = omenOf(seed);
   const keep: Pt[] = [start, ...obstacles.flatMap((o) => [o.near, o.far, ...o.stations, ...o.seals, ...(o.heavy ? [o.heavy] : [])])];
-  const traps: Pt[] = [];
+  const traps: Pt[] = [...hands];
+  const inSite = (c: number, r: number) => sites.some((q) => c >= q.c0 - 1 && c <= q.c0 + SITE_W && (r - q.row0) * q.dir >= -4);
+  keep.push(...camps, ...torches, ...rooms);
   kinds.forEach((_, s) => {
     if (kinds[s] === 'chase') {
       for (const [c, r] of run.slice(2, -2)) if (rnd() < 0.45) traps.push(at(c, clamp(r + ri(-1, 1), 3, h - 4)));
       return;
     }
-    let want = Math.round((s === 0 ? 1 : 2.4) * omen.traps);
-    for (let k = 0; k < 160 && want > 0; k++) {
-      const c = xs[s] + ri(3, SECTION_W - 9);
+    const wide = isArea(kinds[s]);
+    let want = Math.round((s === 0 ? 1 : wide ? 3.4 : 2.4) * omen.traps);
+    for (let k = 0; k < (wide ? 400 : 160) && want > 0; k++) {
+      const c = xs[s] + ri(3, wide ? 44 : SECTION_W - 9);
       const r = ri(3, h - 4);
       const p = at(c, r);
       const t = tiles[r * w + c];
+      if (wide && inSite(c, r)) continue;
       if ((t !== T.FLOOR && t !== T.SHALLOW) || keep.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 130)) continue;
       if (traps.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 190) || pickups.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 44)) continue;
       traps.push(p);
       want--;
     }
   });
+  let escape: EscapeDef | null = null;
+  if (full) {
+    // Behind the beacon lies a causeway that will not outlast the night.
+    const c1 = road + 28;
+    const end = w - 6;
+    let c = c1;
+    let r = ay;
+    for (let k = 1; k <= 5; k++) {
+      const nc = Math.round(c1 + ((end - c1) * k) / 5);
+      const nr = k === 5 ? ay : clamp(r + (rnd() < 0.5 ? -1 : 1) * ri(2, 5), 8, h - 9);
+      corridor(c, r, nc, nr, 2.2);
+      c = nc;
+      r = nr;
+    }
+    for (let y = 0; y < h; y++) for (let x = c1 - 1; x < end - 5; x++) if (tiles[y * w + x] === T.FLOOR) tiles[y * w + x] = T.CRUMBLE;
+    disc(end - 2, ay, 3.6, 0.3);
+    const door = doors++;
+    for (let y = ay - 4; y <= ay + 4; y++) for (let x = c1 - 3; x < c1; x++) set(x, y, Math.abs(y - ay) > 1 ? T.WALL : x === c1 - 2 ? T.DOOR : T.FLOOR, Math.abs(y - ay) > 1 || x !== c1 - 2 ? -1 : door);
+    escape = { door, x0: (c1 - 1) * TILE, exit: at(end - 2, ay) };
+  }
   return {
     region, seed, n, w, h, tiles, owner, obstacles, pickups, start, beacon,
     arena: { ...at(ax, ay), r: 9.6 * TILE }, boss, bossStations, traps, rooms, omen, tutorial: false,
+    sites, doors, torches, camps, links, escape,
   };
 }
 
@@ -441,7 +679,8 @@ export function connected(lv: Level): boolean {
   }
   const ok = (p: Pt) => seen[Math.floor(p.y / TILE) * lv.w + Math.floor(p.x / TILE)] === 1;
   return (
-    ok(lv.beacon) && lv.pickups.every(ok) && lv.bossStations.every(ok) &&
+    ok(lv.beacon) && lv.pickups.every(ok) && lv.bossStations.every(ok) && (!lv.escape || ok(lv.escape.exit)) &&
+    lv.sites.every((q) => ok(q.post) && ok(q.prize) && ok(q.door) && ok(q.back) && q.stations.every(ok)) && lv.links.every((q) => ok(q.lever) && ok(q.store)) && lv.torches.every(ok) &&
     lv.obstacles.every((o) => ok(o.near) && ok(o.far) && o.stations.every(ok) && (!o.heavy || ok(o.heavy)))
   );
 }
@@ -479,5 +718,6 @@ export function tutorialLevel(): Level {
     obstacles: [{ i: 0, kind: 'relay', x: 19.5 * TILE, y: (gr + 0.5) * TILE, limitX: 17 * TILE, near: at(15, gr), far: at(23, gr), stations: [], ...base }],
     pickups: [{ kind: 'flask', ...at(12, gr - 5), hidden: false, section: 0, note: -1 }],
     start: at(6, gr), beacon: at(33, gr), arena: { ...at(31, gr), r: 5 * TILE }, boss: 'stag', bossStations: [], traps: [], rooms: [], omen: OMENS[0], tutorial: true,
+    sites: [], doors: 0, torches: [], camps: [], links: [], escape: null,
   };
 }

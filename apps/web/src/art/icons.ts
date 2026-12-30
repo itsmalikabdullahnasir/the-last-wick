@@ -17,6 +17,15 @@ export const GLYPHS = [
   { name: 'Fish', d: 'M2 12 C6 5 14 5 18 12 C14 19 6 19 2 12Z M18 12 L23 7 V17Z M7 11 L7 11.2' },
   { name: 'Key', d: 'M7 3 C11 3 12 9 9 11 C6 13 2 10 3 6 C4 4 5 3 7 3Z M9 11 L20 21 M16 17 L19 14 M13 14 L15 12' },
 ] as const;
+/** Nine signs for doors, maps and boards. The first four are the reading stones. */
+export const SIGNS = [
+  ...GLYPHS,
+  { name: 'Star', d: 'M12 2 L14.5 9 L22 9.5 L16 14 L18 21.5 L12 17 L6 21.5 L8 14 L2 9.5 L9.5 9Z' },
+  { name: 'Wave', d: 'M2 9 C5 4 8 4 11 9 C14 14 17 14 21 8 M2 17 C5 12 8 12 11 17 C14 22 17 22 21 16' },
+  { name: 'House', d: 'M3 11 L12 3 L21 11 M5 10 V21 H19 V10 M10 21 V15 H14 V21' },
+  { name: 'Tree', d: 'M12 2 L19 12 H15 L20 18 H4 L9 12 H5Z M12 18 V23' },
+  { name: 'Crown', d: 'M3 19 L2 7 L8 12 L12 4 L16 12 L22 7 L21 19Z' },
+] as const;
 /** Gifts chosen at campfires, by id. */
 export const BOON_ICON: Record<string, string> = {
   beam: 'M2 12 L22 4 M2 12 H23 M2 12 L22 20',

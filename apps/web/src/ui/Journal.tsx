@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { BESTIARY, MEMORIES, PROLOGUE, REGIONS, TRUTH } from '@lantern/shared';
+import { BESTIARY, HOW_IT_GOES, MEMORIES, PROLOGUE, REGIONS, TRUTH } from '@lantern/shared';
 import { seeded } from '@/art/brush';
 import { drawFrog } from '@/art/props';
-import { drawHands, drawKeeper, drawPuddle, drawShadow, drawTallow } from '@/art/keepers';
+import { drawHands, drawKeeper, drawLantern, drawPuddle, drawShadow, drawTallow } from '@/art/keepers';
 import { PALETTES } from '@/art/palettes';
+import { drawGuard } from '@/art/places';
 import { landingVista } from '@/art/vistas';
 import { foundMemories, noMemories, onMemories } from '@/lib/journal';
 import { InkBackdrop } from './InkBackdrop';
@@ -18,7 +19,17 @@ function Portrait({ id }: { id: string }) {
     c.setTransform(2, 0, 0, 2, 0, 0);
     c.clearRect(0, 0, 130, 130);
     c.translate(65, 116);
-    if (id === 'tallow') {
+    if (id === 'guard') {
+      c.translate(-4, 0);
+      c.scale(0.62, 0.62);
+      drawGuard(c, seeded(5), 0.2, 3);
+    } else if (id === 'thief') {
+      c.scale(0.5, 0.5);
+      drawTallow(c, 0.3, true);
+      c.translate(74, -120);
+      c.scale(1.5, 1.5);
+      drawLantern(c, '#ffd77a');
+    } else if (id === 'tallow') {
       c.scale(0.58, 0.58);
       drawTallow(c, 0.1, true);
     } else if (id === 'follow') {
@@ -72,6 +83,11 @@ export function Journal() {
         <Sheet seed={31} className="page">
           <h2>How the colours went</h2>
           {PROLOGUE.map((p) => <p key={p}>{p}</p>)}
+        </Sheet>
+        <Sheet seed={22} className="page">
+          <h2>How a night goes</h2>
+          <p>A night takes about 15 minutes. It is best with your voices on.</p>
+          <ol className="steps">{HOW_IT_GOES.map((h) => <li key={h.name}><b>{h.name}.</b> {h.text}</li>)}</ol>
         </Sheet>
         <Sheet seed={8} className="page">
           <h2>What walks in the dark</h2>

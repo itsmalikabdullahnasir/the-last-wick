@@ -5,10 +5,10 @@
 | **Phaser 3.90 rather than 4** | The ink effect needs its own ping-pong buffers inside the camera pipeline. Phaser 3's pipeline API for that is stable and documented. |
 | **One simulation for server, practice, lesson and tests** | A rule can only be right or wrong in one place. It also makes practice free: it never touches the server. |
 | **Fixed 20 Hz steps, one snapshot per step** | Outgoing WebSocket messages are free on Cloudflare, so snapshots favour smoothness. Measured in production: 50 ms median, under 60 ms at the 95th percentile. |
-| **Commands sent in pairs, none while idle** | Incoming messages are the tightest free limit. This gives about 55 four-player runs a day at worst. |
+| **Commands sent in pairs, none while idle** | Incoming messages are the tightest free limit. This gives about 40 four-player runs a day at worst. |
 | **WebSocket hibernation in the lobby** | An idle lobby costs no compute time. |
 | **Free-plan CPU measured first** | The docs disagree on whether free Durable Objects get 10 ms or 30 s per call. The first deployment was a four-player run under load: no call was cut off, and an average step costs about 0.2 ms. |
-| **A run is one region: eight stretches and a finale** | Fits 10 to 15 minutes for people. Bots that know the way need 3 to 5. |
+| **A run is one region: three campfires, each with places around it and a big gate, then the finale and an escape** | Replaced the eight stretches in a row, which felt like a straight road with no puzzles. Aimed at about 15 minutes for people. |
 | **Every sealed way needs parts from the dark first** | It keeps the core choice, risk or safety, in every section rather than only at bridges. |
 | **An uncaught lantern drifts back** | It makes relay throws a two-person job, and nobody can strand the team by throwing it away. |
 | **Footprint stones, ropes and bells sit closer together for two players** | One of the two always holds the light. Simulation showed the walk plus the hold took 7.7 of the 8 seconds before fading. |
@@ -37,3 +37,15 @@
 | **Hats are earned from saved runs and change no rules** | Something to come back for, with no advantage over new players. |
 | **In the chase, Tallow never takes the last one standing, and the fallen return at the lamp** | A two-keeper team could lose a whole night to one stumble or one second of bad connection. He still catches people, but only a friend playing him can finish the last one. |
 | **The game clock uses true frame time, not Phaser's** | After slow frames Phaser reports about 16 ms whatever really passed. At 8 frames a second the game ran at an eighth of its speed. |
+| **Every place needs one keeper inside and one who makes it possible** | A job nobody else can do at that moment is what makes people talk. It also means nobody is ever sent off alone: four go in pairs, three go together or as a pair and a guard, two stay together. |
+| **The map opens by itself at the first fire, for 45 seconds at most** | New players do not look for a map button. The night stands still while the team chooses, and it goes on without anybody who does not choose. |
+| **Candles are short, small and attract things** | They let a pair work where the lantern is not, without making the lantern unimportant. |
+| **What one keeper sees, another may not** | Half of the torn map each, signs only the reader at the board can see, shadows that only fit from the side. Echoes cannot speak, so what they read is shown to everybody. |
+| **The Gatekeeper is beaten with light and timing, never with damage** | Keepers do not fight in this game. It is dizzy for a second after each blow so a bad connection does not decide the fight: with simulated lag, teams of bots won 4 of 10 before that and 14 of 15 after. |
+| **Falling costs time, not the night** | With games of 15 minutes, losing everything at minute 12 is cruel. The team wakes at the last campfire, and the number of times is limited. |
+| **A dropped piece lies at the door of its place** | Dropped on the far side of the water, it could never be reached again. |
+| **A body pushed into a wall slides to the nearest free floor** | A keeper revived at a wall's edge could be stuck for good. Found by playing thousands of bot nights. |
+| **Music is written, not random** | One tune belongs to the lantern and returns in every region in another key, speed and set of instruments. Layers come and go with what happens: place, danger, chase, boss, escape. |
+| **Instruments are computed once and then played as recordings** | Building every note live was too much work for slow computers. |
+| **Every effect is tuned to the region's key** | Catches, doors and bells sound like part of the music instead of on top of it. |
+| **An alarm stands behind the lobby countdown** | Once in several hundred local starts the countdown stopped for good. Timers do not survive a restart of the room, and people in a lobby send nothing that would wake it. The alarm does. |

@@ -19,6 +19,8 @@ export interface Source {
   emote(e: Emote): void;
   /** Chooses one of three gifts at a campfire. */
   vote(option: number): void;
+  /** Chooses which place to go to, at the fire or on the way. */
+  site(i: number): void;
 }
 
 export type Status = 'connecting' | 'lobby' | 'playing' | 'over' | 'lost' | 'refused';
@@ -306,6 +308,9 @@ export class RoomClient implements Source {
   }
   vote(i: number): void {
     this.send({ t: 'vote', i });
+  }
+  site(i: number): void {
+    this.send({ t: 'site', i });
   }
   hat(hat: string): void {
     this.send({ t: 'hat', hat });

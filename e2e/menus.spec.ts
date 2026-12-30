@@ -41,7 +41,7 @@ test('settings are kept, and keys can be changed', async ({ page }) => {
   await page.getByRole('button', { name: 'Done' }).click();
   await page.reload();
   await page.getByRole('button', { name: 'Settings' }).click();
-  await expect(page.getByRole('button', { name: /Throw lantern: T/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Throw lantern .*: T/ })).toBeVisible();
   await expect(page.getByLabel('Motion')).toHaveValue('reduced');
 });
 

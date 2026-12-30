@@ -7,6 +7,7 @@ import { createRoom, roomInfo } from '@/lib/api';
 import { InkBackdrop } from './InkBackdrop';
 import { InkButton, InkLink, InkTitle } from './Ink';
 import { SettingsPanel } from './SettingsPanel';
+import { Tune } from './Tune';
 import { underline } from './brushPath';
 
 export function Landing() {
@@ -54,7 +55,7 @@ export function Landing() {
       <main className="screen landing">
         <div className="landing-main">
           <InkTitle>The Last Wick</InkTitle>
-          <p className="tag">One light, two to four friends, and something made of cold wax that only moves when you look away. Nobody gets home alone.</p>
+          <p className="tag">One light, two to four friends, and something made of cold wax that only moves when you look away. Nobody gets home alone. A night takes about 15 minutes.</p>
           <div className="start">
             <InkButton size="l" tone="ember" onClick={create} disabled={!!busy}>{busy === 'create' ? 'Making a room' : 'Create room'}</InkButton>
             <form className="join" onSubmit={join}>
@@ -76,6 +77,7 @@ export function Landing() {
           <InkLink onClick={() => setSettings(true)}>Settings</InkLink>
         </nav>
       </main>
+      <Tune />
       {settings && <SettingsPanel onClose={() => setSettings(false)} />}
     </>
   );

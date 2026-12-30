@@ -48,8 +48,8 @@ export const PALETTES: Record<Region, Palette> = {
 
 /** Role colours stay distinct for the common kinds of colour blindness, and every role also has its own shape. */
 export const ROLE: Record<Role, { name: string; color: string; dark: string; shape: 'flame' | 'spool' | 'shield' | 'wing'; can: string; ability: string }> = {
-  ember: { name: 'Ember', color: '#e2502b', dark: '#7d2016', shape: 'flame', can: 'Carries extra fuel flasks', ability: 'Throw fuel into the lantern from afar' },
-  weaver: { name: 'Weaver', color: '#119a83', dark: '#0b4c4a', shape: 'spool', can: 'Works bridge ropes twice as fast', ability: 'String a thread that shares the light' },
-  warden: { name: 'Warden', color: '#2f63c4', dark: '#16305f', shape: 'shield', can: 'Stands firm against shadows', ability: 'Push shadows back and shield a friend' },
-  moth: { name: 'Moth', color: '#eab0c8', dark: '#8d4a6d', shape: 'wing', can: 'Fast, and lasts longest in the dark', ability: 'Reveal hidden things nearby' },
+  ember: { name: 'Ember', color: '#e2502b', dark: '#7d2016', shape: 'flame', can: 'Carries extra fuel flasks', ability: 'Light torches, or throw fuel from afar' },
+  weaver: { name: 'Weaver', color: '#119a83', dark: '#0b4c4a', shape: 'spool', can: 'Works bridge ropes twice as fast', ability: 'Thread a friend, then pull them to you' },
+  warden: { name: 'Warden', color: '#2f63c4', dark: '#16305f', shape: 'shield', can: 'Stands firm against shadows', ability: 'Push shadows back and draw a safe ring' },
+  moth: { name: 'Moth', color: '#eab0c8', dark: '#8d4a6d', shape: 'wing', can: 'Fast, and lasts longest in the dark', ability: 'Show hidden signs and things to everyone' },
 };

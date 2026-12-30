@@ -15,6 +15,8 @@ async function run(name, w, h, dpr, slow, region) {
   const t0 = Date.now();
   await p.getByRole('button', { name: 'Set out' }).click();
   await p.waitForSelector('.game[data-ready=true]', { timeout: 60000 });
+  await p.getByRole('button', { name: 'To the fire' }).click({ timeout: 4000 }).catch(() => {});
+  await p.evaluate(() => (window.__lk.source.view.plan = null));
   const load = Date.now() - t0;
   await p.waitForTimeout(3000);
   await p.evaluate(() => (window.__lk.play.frames.length = 0));

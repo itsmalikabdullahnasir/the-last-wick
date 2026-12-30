@@ -13,6 +13,10 @@
 - [x] Nine new scares and lantern tricks, campfire gifts, side rooms, playable Tallow, hats
 - [x] Two new regions, three new co-op stretches, the chase, two new finales
 
+- [x] The long road: three areas with campfires, nine kinds of places, a map to choose from, big gates, surprises, the Gatekeeper and the escape
+- [x] Job cards, team powers, secrets, awards, candles, waking at the last fire
+- [x] New music and sound effects, measured with `scripts/listen.mjs`
+
 ## Left for a person
 
 - Play on real phones, with real friends, and listen to the sound. Tune the run length from that.

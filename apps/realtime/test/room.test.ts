@@ -142,6 +142,18 @@ describe('a run', () => {
     await a.wait('start');
     return { code, a, b };
   }
+  it('starts even if a restart stops the countdown', async () => {
+    const code = await create();
+    const a = await join(code, 'a');
+    const b = await join(code, 'b');
+    a.send({ t: 'ready', ready: true });
+    b.send({ t: 'ready', ready: true });
+    await a.wait('lobby', (m) => m.lobby.countdown === 2);
+    // What a restart leaves behind: the seats and the sockets, but no timer.
+    await runInDurableObject((env as unknown as Env).ROOMS.get((env as unknown as Env).ROOMS.idFromName(code)), (o) => (o as unknown as { cancelCount(): void }).cancelCount());
+    await a.wait('start');
+    await b.wait('start');
+  }, 15_000);
   it('starts when everyone is ready, moves keepers and acknowledges their input', async () => {
     const { a } = await started();
     const x0 = (await a.wait('s')).d.p[0][1];

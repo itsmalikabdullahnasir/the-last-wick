@@ -1,7 +1,9 @@
 import * as Phaser from 'phaser';
-import { chasing, clamp, currentObstacle, dist, hunter, throwTarget, unseenBy, type Pt } from '@lantern/shared';
+import { SCALE_GOAL, areaOf, chasing, clamp, currentObstacle, dist, hunter, isArea, scaleWeight, siteAt, siteFor, siteName, throwTarget, unseenBy, type Pt } from '@lantern/shared';
 import { ROLE } from '@/art/palettes';
 import { getSettings, prefersReducedMotion } from '@/lib/settings';
+import { hallSigns, inDanger, readsBoard, scrapOf } from './jobs';
+import { landmarkAt } from './PlacesView';
 import { throwArc, type PlayScene } from './PlayScene';
 
 /** Marks that sit on top of the ink: names, progress rings, signals and pointers to friends out of view. */
@@ -45,8 +47,10 @@ export class HudScene extends Phaser.Scene {
     const limit = d ? d.limitX : Infinity;
     const nearest = (kind: 'flask' | 'plank') => g.pickups.filter((k) => !k.taken && k.kind === kind && k.x < limit && dist(k.x, k.y, me.x, me.y) < 1300).sort((a, b) => dist(a.x, a.y, me.x, me.y) - dist(b.x, b.y, me.x, me.y))[0];
     const carrying = g.players.filter((p) => p.plank).length;
-    const want: ['flask' | 'part', { x: number; y: number }][] = [];
-    if (d && g.obstacles[cur].planks + carrying < d.planks) {
+    const want: [string, { x: number; y: number }][] = [];
+    const road = this.wayTo();
+    if (road) want.push(road);
+    if (d && !isArea(d.kind) && g.obstacles[cur].planks + carrying < d.planks) {
       const k = nearest('plank');
       if (k) want.push(['part', k]);
     }
@@ -59,8 +63,9 @@ export class HudScene extends Phaser.Scene {
       const pad = 42 * u;
       const x = clamp(q.x, pad, W - pad);
       const y = clamp(q.y, pad * 2.4, H - pad);
-      const key = what === 'flask' ? 'flask' : d?.kind === 'bridge' ? 'plank' : 'shard';
+      const key = what === 'flask' ? 'flask' : what === 'part' ? (d?.kind === 'bridge' ? 'plank' : 'shard') : what;
       if (x === q.x && y === q.y) {
+        if (what === 'lamp') continue;
         const r = (27 + Math.sin(time / 210) * 4) * u;
         this.g.lineStyle(8 * u, 0x17151d, 0.8).strokeCircle(x, y, r).lineStyle(4 * u, what === 'flask' ? 0xff9d3c : 0xffffff, 1).strokeCircle(x, y, r);
         continue;
@@ -68,7 +73,114 @@ export class HudScene extends Phaser.Scene {
       const a = Math.atan2(q.y - y, q.x - x);
       this.g.fillStyle(0x17151d, 0.88).fillCircle(x, y, 19 * u).lineStyle(2.4 * u, what === 'flask' ? 0xff9d3c : 0xefe6d2, 1).strokeCircle(x, y, 19 * u);
       this.g.fillStyle(what === 'flask' ? 0xff9d3c : 0xefe6d2, 1).fillTriangle(x + Math.cos(a) * 31 * u, y + Math.sin(a) * 31 * u, x + Math.cos(a + 0.45) * 21 * u, y + Math.sin(a + 0.45) * 21 * u, x + Math.cos(a - 0.45) * 21 * u, y + Math.sin(a - 0.45) * 21 * u);
-      this.icon(`want-${what}`, key, x, y + 7 * u, u * (key === 'plank' ? 0.5 : 0.7));
+      this.icon(`want-${what}`, key, x, y + (what === 'lamp' ? 11 : 7) * u, u * (key === 'plank' ? 0.5 : key.startsWith('piece') ? 0.62 : 0.7));
+    }
+  }
+
+  /** The next thing on this keeper's own list: their place, the piece in it, the big gate, or the road on. */
+  private wayTo(): [string, Pt] | null {
+    const s = this.play;
+    const g = s.view;
+    if (!g.level.sites.length || g.lantern.mode === 'taken') return null;
+    const me = s.me();
+    const a = s.actors.get(s.you)!;
+    if (g.escape >= 0) return ['lamp', g.level.escape!.exit];
+    const d = g.level.obstacles[currentObstacle(g)];
+    if (!d) return g.boss.mode === 'sleep' ? ['lamp', g.level.arena] : null;
+    if (isArea(d.kind)) {
+      const all = g.obstacles[d.i].planks >= d.planks;
+      if (me.plank || all) return dist(a.x, a.y, d.near.x, d.near.y) > 360 ? ['lamp', { x: d.near.x, y: d.near.y - 40 }] : null;
+      const q = siteFor(g, me);
+      if (!q) return ['lamp', d.near];
+      const inside = siteAt(g, a.x, a.y)?.i === q.i;
+      return [`piece_${q.i}`, inside ? q.prize : dist(a.x, a.y, q.door.x, q.door.y) < 130 ? q.prize : q.door];
+    }
+    return dist(a.x, a.y, d.near.x, d.near.y) > 420 ? ['lamp', d.near] : null;
+  }
+
+  private labels = new Map<string, Phaser.GameObjects.Text>();
+  private said = new Set<string>();
+  private label(id: string, text: string, x: number, y: number, size: number, color = '#fbf5e6', alpha = 1): Phaser.GameObjects.Text {
+    let t = this.labels.get(id);
+    if (!t) {
+      t = this.add.text(0, 0, text, { fontFamily: getComputedStyle(document.body).fontFamily, fontSize: `${size * this.play.res}px`, fontStyle: '700', color, stroke: '#17151d', strokeThickness: 5 * this.play.res }).setOrigin(0.5, 1);
+      this.labels.set(id, t);
+    }
+    this.said.add(id);
+    return t.setVisible(true).setText(text).setColor(color).setPosition(x, y).setAlpha(alpha);
+  }
+  /** A strip of paper with signs on it. */
+  private paper(id: string, signs: (number | null)[], done: number, x: number, y: number, u: number, notes: string[] = []): void {
+    const step = 58 * u;
+    const w = signs.length * step + 24 * u;
+    this.g.fillStyle(0xefe6d2, 1).fillRoundedRect(x - w / 2, y - 34 * u, w, 68 * u, 10 * u).lineStyle(3 * u, 0x17151d, 1).strokeRoundedRect(x - w / 2, y - 34 * u, w, 68 * u, 10 * u);
+    signs.forEach((c, i) => {
+      const px = x + (i - (signs.length - 1) / 2) * step;
+      if (i === done) this.g.fillStyle(0xffc95e, 1).fillCircle(px, y, 25 * u);
+      if (c === null) this.label(`${id}q${i}`, '?', px, y + 16 * u, 26, '#fbf5e6');
+      else this.icon(`${id}s${i}`, `glyph_${c}`, px, y, u * 1.05, i < done ? 0.3 : 1);
+      if (notes[i]) this.label(`${id}n${i}`, notes[i], px, y + 54 * u, 13);
+    });
+  }
+
+  /** Names of the places, clues, progress and warnings for the campfire areas. */
+  private around(W: number, u: number): void {
+    const s = this.play;
+    const g = s.view;
+    if (!g.level.sites.length || g.phase !== 'play') return;
+    const z = s.cam.zoom;
+    const me = s.me();
+    const cur = currentObstacle(g);
+    for (const q of g.level.sites) {
+      if (q.area !== cur) continue;
+      const at = landmarkAt(q);
+      const c = s.toScreen(at.x, at.y - 212);
+      const far = dist(at.x, at.y, s.cam.x, s.cam.y);
+      const st = g.sites[q.i];
+      if (far < 900) {
+        const n = siteName(g.level.region, q.kind);
+        this.label(`site${q.i}`, st.done ? `${n.name}: done` : n.name, c.x, c.y, 17, st.done ? '#b9c7a6' : '#ffd98a');
+      }
+      if (st.done && q.kind !== 'raft') continue;
+      if (q.kind === 'hall' && readsBoard(g, me, q) && !s.evil) {
+        const b = s.toScreen(q.post.x, q.post.y - 128);
+        this.paper('hall', hallSigns(g, q), st.step, clamp(b.x, 140 * u, W - 140 * u), Math.max(b.y, 150 * u), u, ['1st', '2nd', '3rd']);
+      }
+      if (q.kind === 'wind' && !st.on) this.ring(s.toScreen(q.mid.x, q.mid.y - 40), 46 * z, st.p, 0xffc22e);
+      if (q.kind === 'raft' && st.step > 0) this.ring(s.toScreen(st.x, st.y - 30), 64 * z, Math.max(0.02, st.p), 0xffd46b);
+    }
+    const d = areaOf(g);
+    if (!d) return;
+    const o = g.obstacles[d.i];
+    if (o.planks < d.planks) {
+      // The gate shows which pieces it still wants.
+      const mine = g.level.sites.filter((q) => q.area === d.i);
+      const c = s.toScreen(d.near.x, d.near.y - 96);
+      mine.forEach((q, i) => {
+        const x = c.x + (i - (mine.length - 1) / 2) * 50 * u;
+        const k = g.pickups.find((p) => p.kind === 'plank' && g.level.pickups[p.i].note === q.i);
+        const put = !!k?.taken && k.seen <= -99;
+        this.g.fillStyle(0x17151d, 0.86).fillCircle(x, c.y, 22 * u).lineStyle(2.6 * u, put ? 0xffc22e : 0xefe6d2, 1).strokeCircle(x, c.y, 22 * u);
+        this.icon(`gate${q.i}`, `piece_${q.i}`, x, c.y + 11 * u, u * 0.62, put ? 1 : 0.28);
+      });
+      return;
+    }
+    if (d.kind === 'map' && !s.evil) {
+      const { top, side } = scrapOf(g, me);
+      const c = s.toScreen(d.limitX - 7.5 * 48, d.y - 5.9 * 48);
+      if (dist(me.x, me.y, d.limitX - 360, d.y) < 620) this.paper('map', [top, side], -1, clamp(c.x, 120 * u, W - 120 * u), Math.max(c.y - 46 * u, 150 * u), u, ['Top', 'Side']);
+    } else if (d.kind === 'scale') {
+      const w = scaleWeight(g, d, o);
+      const p = d.stations[0];
+      const c = s.toScreen(p.x, p.y - 66);
+      this.label('scale', `${w.total} of ${SCALE_GOAL}`, c.x, c.y, 26, w.total === SCALE_GOAL ? '#ffd46b' : w.total > SCALE_GOAL ? '#ff8f6b' : '#fbf5e6');
+      if (w.total === SCALE_GOAL && w.keepers.length < 2) this.label('scale2', 'Two keepers must stand on it', c.x, c.y + 20 * u, 14);
+      this.ring(s.toScreen(p.x, p.y), 88 * z, o.progress);
+    } else if (d.kind === 'shadow') for (const q of d.seals) this.ring(s.toScreen(q.x, q.y), 46 * z, o.progress);
+    else if (d.kind === 'guard' && o.fed) {
+      const c = s.toScreen(o.hx, o.hy - 128);
+      const out = Math.round(o.progress * 3);
+      for (let i = 0; i < 3; i++) this.g.fillStyle(i < out ? 0xffc95e : 0x17151d, 1).fillEllipse(c.x + (i - 1) * 24 * u, c.y, 17 * u, 14 * u).lineStyle(2 * u, 0xefe6d2, 1).strokeEllipse(c.x + (i - 1) * 24 * u, c.y, 17 * u, 14 * u);
     }
   }
 
@@ -169,6 +281,7 @@ export class HudScene extends Phaser.Scene {
     const H = this.scale.height;
     this.g.clear();
     this.used.clear();
+    this.said.clear();
     const strong = getSettings().contrast;
     const me = s.me();
     const taken: Pt[] = [];
@@ -207,6 +320,13 @@ export class HudScene extends Phaser.Scene {
         this.g.fillStyle(color, 1).fillTriangle(x + Math.cos(ang) * tip, y + Math.sin(ang) * tip, x + Math.cos(ang + 0.72) * 21 * u, y + Math.sin(ang + 0.72) * 21 * u, x + Math.cos(ang - 0.72) * 21 * u, y + Math.sin(ang - 0.72) * 21 * u);
         this.icon(`m${p.id}`, p.wisp ? 'wisp' : `mark_${p.role}`, x, y + (p.wisp ? 6 * u : 0), u * (p.wisp ? 0.6 : 1));
         if (p.fade > 0.05 && !p.wisp) this.ring({ x, y }, 20 * u, 1 - p.fade, 0xefe6d2);
+        const bad = g.level.sites.length > 0 && inDanger(g, p);
+        if (p.candle > 0 && !p.wisp) {
+          // Their candle, burning here too. It gutters when something is close to them.
+          const k = bad ? 0.55 + 0.45 * Math.abs(Math.sin(time / 70)) : 1;
+          this.icon(`c${p.id}`, 'candle', x + 25 * u + (bad ? Math.sin(time / 40) * 2 * u : 0), y + 17 * u, u * 0.8, k);
+        }
+        if (bad) this.g.lineStyle(4 * u, 0xff5a3a, 0.5 + 0.5 * Math.sin(time / 90)).strokeCircle(x, y, (27 + Math.sin(time / 90) * 3) * u);
         name.setVisible(true).setText(`${p.name}  ${Math.round(dist(a.x, a.y, me.x, me.y) / 48)}`).setPosition(clamp(x, 60 * u, W - 60 * u), y - 24 * u);
       } else {
         const tall = 74 * s.cameras.main.zoom;
@@ -248,6 +368,7 @@ export class HudScene extends Phaser.Scene {
         this.ring(s.toScreen(a.x, a.y - 24), 44 * s.cameras.main.zoom, Math.max(0.02, p.free), 0xffd46b);
       }
     this.guide(time, W, H, u);
+    this.around(W, u);
     this.eyes(time, W, H, u);
     this.hunted(time, W, H, u);
 
@@ -293,7 +414,9 @@ export class HudScene extends Phaser.Scene {
     if (d) {
       const o = g.obstacles[cur];
       const z = s.cameras.main.zoom;
-      if (o.planks < d.planks) {
+      if (isArea(d.kind)) {
+        // Drawn with the places.
+      } else if (o.planks < d.planks) {
         // Parts still needed, as empty sockets that fill up.
         const c = s.toScreen(d.near.x, d.near.y - 78);
         for (let i = 0; i < d.planks; i++) {
@@ -366,5 +489,6 @@ export class HudScene extends Phaser.Scene {
       this.icon(`e${e.by}`, e.key, clamp(q.x, 30 * u, W - 30 * u), clamp(q.y - Math.sin((time - e.t) / 180) * 4 * u, 40 * u, H - 40 * u), u * (1.35 - 0.25 * k) * k, 1 - Math.max(0, (time - e.t - 1700) / 500));
     }
     for (const [id, i] of this.icons) if (!this.used.has(id)) i.setVisible(false);
+    for (const [id, i] of this.labels) if (!this.said.has(id)) i.setVisible(false);
   }
 }

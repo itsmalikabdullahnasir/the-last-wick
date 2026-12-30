@@ -11,6 +11,8 @@ await p.waitForTimeout(900);
 await p.getByRole('button', { name: { forest: 'Ink Forest', library: 'Drowned Library', mountain: 'Glass Mountain' }[region] }).click();
 await p.getByRole('button', { name: 'Set out' }).click();
 await p.waitForSelector('.game[data-ready=true]');
+await p.getByRole('button', { name: 'To the fire' }).click({ timeout: 4000 }).catch(() => {});
+await p.evaluate(() => (window.__lk.source.view.plan = null));
 await p.addScriptTag({ content: js + ';window.LK=LK' });
 await p.evaluate((kind) => {
   const { source, play } = window.__lk;

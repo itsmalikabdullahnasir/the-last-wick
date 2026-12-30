@@ -1,5 +1,9 @@
-import { FLAME_INFO, FUEL_MAX, REACH, WISP_HAUNT, awake, currentObstacle, dist, hunter, unseenBy, type GameView, type PlayerState } from '@lantern/shared';
+import {
+  CAMP_RADIUS, FLAME_INFO, FUEL_MAX, REACH, ROLE_WEIGHT, SCALE_GOAL, WISP_HAUNT, angleDiff, areaOf, awake, campNow, currentObstacle, dist, handleNear, hunter, isArea, lampless, pieceLocked, scaleWeight, siteAt, siteFor, siteName, unseenBy,
+  type GameView, type PlayerState,
+} from '@lantern/shared';
 import { GLYPHS } from '@/art/icons';
+import { errand, partAt, scrapOf, signName } from './jobs';
 
 export type HintKey = 'act' | 'hold' | 'throw' | 'beam' | 'none' | 'ability';
 export interface Hint { key: HintKey; text: string }
@@ -13,6 +17,7 @@ export function hintFor(g: GameView, me: PlayerState): Hint | null {
   }
   if (me.held > 0 && g.shadows.find((s) => s.id === me.held)?.kind === 'tallow') return { key: 'act', text: 'Tallow is dragging you away! Tap to fight, and call for the light' };
   if (me.held) return { key: 'act', text: me.held > 0 ? 'It is not your friend! Tap to fight loose, or call for help' : 'Something has your feet! Tap to kick free, or call for help' };
+  if (g.escape >= 0) return null;
   const stuck = g.players.find((p) => p.id !== me.id && p.held && awake(p) && dist(p.x, p.y, me.x, me.y) < REACH + 8);
   if (stuck) return { key: 'hold', text: `Pull ${stuck.name} free` };
   const l = g.lantern;
@@ -23,6 +28,8 @@ export function hintFor(g: GameView, me: PlayerState): Hint | null {
   const near = (x: number, y: number, r: number) => dist(me.x, me.y, x, y) < r;
   if (me.grab) return o.grabbers < 2 ? { key: 'none', text: 'Too heavy alone. A friend must take the other side' } : { key: 'act', text: 'Let go' };
 
+  const place = placeHint(g, me);
+  if (place) return place;
   if (holding) {
     const i = g.level.rooms.findIndex((q) => q.kind === 'bowl' && near(q.x, q.y, REACH + 6));
     if (i >= 0) return { key: 'act', text: `Swap flames: ${FLAME_INFO[g.bowls[i]].name}. ${FLAME_INFO[g.bowls[i]].text}` };
@@ -58,7 +65,67 @@ export function hintFor(g: GameView, me: PlayerState): Hint | null {
     if (g.level.boss === 'eel' && b.mode === 'under' && g.level.bossStations.some((s) => near(s.x, s.y, 60))) return { key: 'hold', text: 'Ring the bell. Both bells at once' };
     if (g.level.boss === 'moth' && !holding && g.level.bossStations.some((s) => near(s.x, s.y, REACH + 10))) return { key: 'hold', text: 'Hold and turn the mirror on the moth' };
   }
+  if (me.role === 'ember' && me.cd <= 0 && !holding && g.surprise !== 'blackout' && g.level.torches.some((t, i) => g.torches[i] <= 0 && near(t.x, t.y, 90))) return { key: 'ability', text: 'Light the torch. It keeps this spot safe' };
   if (me.flasks > 0 && l.mode !== 'air' && (holding || near(l.x, l.y, REACH + 10)) && l.fuel < FUEL_MAX - 22) return { key: 'act', text: 'Pour fuel into the lantern' };
+  if (!holding && g.level.sites.length && me.candle < 15 && !g.plan) {
+    // Leaving the light is easier with a flame of your own.
+    const camp = campNow(g);
+    const s = siteFor(g, me);
+    const fire = (camp && near(camp.x, camp.y, CAMP_RADIUS * 0.7)) || g.level.torches.some((t, i) => g.torches[i] > 0 && near(t.x, t.y, REACH));
+    // Only where the lantern will not be: some places part you from it, and a thief takes it away.
+    const need = l.mode === 'taken' || (s && !g.sites[s.i].done && ['hall', 'mill', 'split', 'maze', 'locks', 'climb'].includes(s.kind) && partAt(g, me, s) === 'fetch');
+    if (!need) return null;
+    const lamp = l.mode !== 'air' && l.mode !== 'taken' && near(l.x, l.y, REACH + 14);
+    if ((fire || lamp) && (fire || (s && near(s.door.x, s.door.y, 330)))) return { key: 'throw', text: me.candle > 0 ? 'Light a fresh candle' : 'Light a candle. It burns for a minute' };
+  }
+  return null;
+}
+
+/** Prompts for the places and the big gates. */
+function placeHint(g: GameView, me: PlayerState): Hint | null {
+  if (!g.level.sites.length) return null;
+  const l = g.lantern;
+  const holding = l.holder === me.id;
+  const near = (q: { x: number; y: number }, r: number) => dist(q.x, q.y, me.x, me.y) < r;
+  if (l.mode === 'taken') return near(l, 82) ? { key: 'hold', text: 'Pull the lantern out of his hands' } : null;
+  if (me.ride) {
+    const q = g.sites[me.ride - 1];
+    const s = g.level.sites[me.ride - 1];
+    if (q.step > 0) return { key: 'act', text: 'Hands! Everybody tap to shake them off' };
+    const crew = g.players.filter((p) => p.ride === me.ride).length;
+    if (crew < Math.min(2, g.players.filter(awake).length)) return { key: 'none', text: 'Wait for a friend to get on' };
+    if (near(s.prize, 240) && !q.done) return { key: 'act', text: 'Step off' };
+    if (near(s.post, 250) && q.done) return { key: 'act', text: 'Step off' };
+    return { key: 'none', text: 'Steer the same way together' };
+  }
+  const link = g.level.links.find((k) => !g.doors[k.door] && near(k.lever, 46));
+  if (link) return { key: 'act', text: 'Pull the lever. It opens a store of fuel at another place' };
+  const d = areaOf(g);
+  if (!d) return null;
+  for (const s of g.level.sites) {
+    if (s.area !== d.i) continue;
+    const q = g.sites[s.i];
+    if (s.kind === 'raft' && near(q, 84)) return { key: 'act', text: q.done ? 'Get on, and row back' : 'Get on the raft' };
+    if (q.done) continue;
+    if (s.kind === 'hall' && near(s.post, 62)) return { key: 'hold', text: me.acting ? 'Tell them the signs, first door first' : 'Read the board' };
+    if (s.kind === 'mill' && near(s.post, 62)) return { key: 'hold', text: me.acting ? 'Keep holding. The wheel stands still' : 'Hold the crank to stop the wheel' };
+    if (s.kind === 'locks' && s.stations.some((p) => near(p, 54))) return { key: 'act', text: 'Pull the lever. Water moves from one basin to another' };
+    if (s.kind === 'wind' && near(s.prize, 74) && pieceLocked(g, s.i)) return { key: 'none', text: `The ${siteName(g.level.region, s.kind).piece} is frozen fast. Light the brazier first` };
+  }
+  const at = siteAt(g, me.x, me.y);
+  if (holding && at?.kind === 'hall' && !g.sites[at.i].done && lampless(g, me.x, me.y - at.dir * -60)) return { key: 'none', text: 'The lantern cannot go in there. Stay with it, or leave it with a friend' };
+  const o = g.obstacles[d.i];
+  if (o.planks < d.planks) return null;
+  if (d.kind === 'map' && !holding && handleNear(g, me)) return { key: 'act', text: 'Dig here' };
+  if (d.kind === 'scale') {
+    const k = d.stations.findIndex((s, i) => i > 0 && near(s, 50));
+    if (k > 0) return { key: 'act', text: o.on[k] ? 'Take this stone off the scale' : 'Put this stone on the scale' };
+  }
+  if (d.kind === 'shadow' && holding) return near({ x: d.limitX - 300, y: d.y }, 330) ? { key: 'none', text: 'Stand still. The nearer you are to a friend, the bigger their shadow' } : null;
+  if (d.kind === 'guard' && o.fed && !holding && dist(me.x, me.y, o.hx, o.hy) < 100) {
+    const behind = Math.abs(angleDiff(Math.atan2(me.y - o.hy, me.x - o.hx), o.ma)) > 1.75;
+    return behind ? { key: 'hold', text: 'Pull the pin out of its back' } : { key: 'none', text: 'Not the front! Get behind it' };
+  }
   return null;
 }
 
@@ -75,9 +142,12 @@ function evilHint(g: GameView, h: NonNullable<GameView['hunter']>): Hint | null 
 export interface Goal { id: string; title: string; text: string }
 /** The current task as one plain instruction. */
 export function goalFor(g: GameView, you: number): Goal {
-  if (g.vote) return { id: 'vote', title: 'A quiet fire', text: 'Nothing can hurt you here. Choose together' };
+  if (g.vote && g.hunter?.id !== you) return { id: 'vote', title: 'A quiet fire', text: 'Nothing can hurt you here. Choose together' };
+  if (g.plan && g.hunter?.id !== you) return { id: 'plan', title: 'Round the fire', text: 'Choose who goes where' };
   const t = hunter(g);
-  if (g.hunter?.id === you) return { id: `evil:${g.hunter.caught}`, title: 'You are Tallow', text: 'Drag them out of the light. You cannot move while they look at you' };
+  if (g.hunter?.id === you) return { id: `evil:${g.hunter.caught}${g.plan || g.vote ? ':rest' : ''}`, title: 'You are Tallow', text: g.plan || g.vote ? 'They are resting by the fire. Find a good dark place to wait' : 'Drag them out of the light. You cannot move while they look at you' };
+  if (g.escape >= 0) return { id: 'escape', title: 'Run!', text: 'The ground is falling behind you. Get everybody and the light to the far lamp' };
+  if (g.lantern.mode === 'taken') return { id: 'thief', title: 'Tallow has the lantern!', text: 'He walks round the fire with it. Get close and pull it back, two of you if you can' };
   const run = g.level.obstacles[currentObstacle(g)];
   if (run?.kind === 'chase' && g.obstacles[currentObstacle(g)].fed) return { id: 'run', title: 'Run', text: 'Get everybody and the lantern to the lamp. Throw it ahead and catch it to go faster' };
   if (g.shadows.some((s) => s.kind === 'frog' && s.mode === 'windup')) return { id: 'hush', title: 'Hush', text: 'Stay close. Somebody is here' };
@@ -91,8 +161,12 @@ export function goalFor(g: GameView, you: number): Goal {
   }
   if (t && t.mode !== 'follow') return t.mode === 'windup' ? { id: 'hush', title: 'Hush', text: 'Stay close. Somebody is here' } : { id: 'hunt', title: 'Tallow is here', text: 'He only moves when nobody is looking. One of you must keep facing him' };
   if (g.lantern.fuel < 24 && !g.level.tutorial && g.boss.mode !== 'gone') return { id: 'fuel', title: 'The light is failing', text: 'Bring a flask of fuel to the lantern, quickly' };
+  if (g.surprise === 'storm') return { id: 'storm', title: 'A storm', text: 'Rain eats the flame. Keep feeding it, and move when lightning freezes the monsters' };
+  if (g.surprise === 'blackout') return { id: 'blackout', title: 'Every torch went out', text: 'The light is small now. Stay close together until it passes' };
   const cur = currentObstacle(g);
   const def = g.level.obstacles[cur];
+  const me = g.players.find((p) => p.id === you);
+  if (def && me && isArea(def.kind)) return errand(g, me) ?? gateGoal(g, me);
   if (def) {
     const o = g.obstacles[cur];
     const left = def.planks - o.planks;
@@ -133,5 +207,29 @@ export function goalFor(g: GameView, you: number): Goal {
     tallow: ['Tallow, the first keeper', 'He holds still while watched. Throw the lantern to each other past him, so he can see how'],
   }[g.level.boss];
   return { id: `boss:${b.mode === 'dazed' ? 'd' : 'r'}${b.round}`, title: boss[0], text: boss[1] };
+}
+/** The puzzle at a big gate, told from where this keeper stands. */
+function gateGoal(g: GameView, me: PlayerState): Goal {
+  const d = areaOf(g)!;
+  const o = g.obstacles[d.i];
+  const holding = g.lantern.holder === me.id;
+  switch (d.kind) {
+    case 'map': {
+      const round = Math.round(o.progress * 3);
+      const { top, side } = scrapOf(g, me);
+      const text = top !== null && side !== null ? `Dig where the ${signName(top)} from the top meets the ${signName(side)} from the side`
+        : top !== null ? `Your scrap shows the ${signName(top)}, from the top row. Ask a friend which sign is on the side`
+        : `Your scrap shows the ${signName(side!)}, from the side. Ask a friend which sign is on the top row`;
+      return { id: `map:${round}:${top}:${side}`, title: `The torn map, ${round + 1} of 3`, text };
+    }
+    case 'scale': {
+      const w = scaleWeight(g, d, o);
+      return { id: `scale:${w.total === SCALE_GOAL}`, title: w.total === SCALE_GOAL ? 'Stand still' : `Make it weigh ${SCALE_GOAL}`, text: `Two keepers stand on the pan, and stones make up the rest. You weigh ${ROLE_WEIGHT[me.role]}` };
+    }
+    case 'shadow':
+      return { id: `shadow:${holding}`, title: 'Shadows on the wall', text: holding ? 'Stand back and hold the light still, so your friends throw shadows on the wall' : `Stand between the light and the wall, so your shadow fills ${d.seals.length > 2 ? 'one of the three marks' : 'a mark'}` };
+    default:
+      return holding ? { id: 'guard:h', title: 'The Gatekeeper', text: 'It cannot take its eyes off the light. Walk round it slowly and keep it facing you' } : { id: 'guard:p', title: 'The Gatekeeper', text: `It watches the lantern. Get behind it and pull out ${3 - Math.round(o.progress * 3)} more ${o.progress > 0.5 ? 'pin' : 'pins'}` };
+  }
 }
 export const mates = (g: GameView, you: number): PlayerState[] => g.players.filter((p) => p.id !== you && awake(p));

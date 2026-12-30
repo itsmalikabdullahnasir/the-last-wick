@@ -20,6 +20,8 @@ await p.waitForTimeout(700);
 await shot('menu');
 await p.getByRole('button', { name: 'Set out' }).click();
 await p.waitForSelector('.game[data-ready=true]');
+await p.getByRole('button', { name: 'To the fire' }).click({ timeout: 4000 }).catch(() => {});
+await p.evaluate(() => (window.__lk.source.view.plan = null));
 await p.waitForTimeout(2300);
 await shot('intro');
 await p.waitForTimeout(5600);

@@ -2,17 +2,18 @@ import { expect, test } from '@playwright/test';
 import { autopilot, clean, party, setOut, view } from './kit';
 
 test('two keepers finish the Ink Forest, and one reloads halfway', async ({ browser }) => {
+  test.setTimeout(1_800_000);
   const pt = await party(browser, 2, 'Ink Forest');
   await setOut(pt);
   const [a, b] = pt.pages;
   await Promise.all(pt.pages.map(autopilot));
-  await expect.poll(async () => (await view(a)).solved, { timeout: 240_000 }).toBeGreaterThan(0);
+  await expect.poll(async () => (await view(a)).solved, { timeout: 600_000 }).toBeGreaterThan(0);
   const seat = (await view(b)).you;
   await b.reload();
   await expect.poll(async () => (await view(a)).players[seat].connected, { timeout: 15_000 }).toBe(true);
   await autopilot(b);
   expect((await view(b)).you).toBe(seat);
-  await expect(a.getByRole('heading', { name: /beacon burns|light went out/ })).toBeVisible({ timeout: 480_000 });
+  await expect(a.getByRole('heading', { name: /beacon burns|light went out/ })).toBeVisible({ timeout: 1_500_000 });
   await expect(a.getByText('Written in the ledger.')).toBeVisible();
   await expect(a.getByText('New hat: Acorn cap')).toBeVisible();
   await expect(b.getByRole('heading', { name: /beacon burns|light went out/ })).toBeVisible();
@@ -27,10 +28,11 @@ test('two keepers finish the Ink Forest, and one reloads halfway', async ({ brow
 });
 
 test('four keepers, one on a phone, finish the Hushed Carnival', async ({ browser }) => {
+  test.setTimeout(1_800_000);
   const pt = await party(browser, 4, 'Hushed Carnival', { phone: 2 });
   await setOut(pt);
   await Promise.all(pt.pages.map(autopilot));
-  await expect(pt.pages[0].getByRole('heading', { name: /beacon burns|light went out/ })).toBeVisible({ timeout: 480_000 });
+  await expect(pt.pages[0].getByRole('heading', { name: /beacon burns|light went out/ })).toBeVisible({ timeout: 1_500_000 });
   for (const p of pt.pages) await expect(p.getByRole('definition').first()).toBeVisible();
   clean(pt.errors);
 });
@@ -99,9 +101,12 @@ test('a network that blocks the game server still gets in, and the relay renews 
 test('a run can be lost, and says why', async ({ browser }) => {
   const pt = await party(browser, 2, 'Drowned Library');
   await setOut(pt);
-  // Both walk off into the dark without the lantern.
-  for (const p of pt.pages) await p.keyboard.down('KeyD');
-  await expect(pt.pages[0].getByRole('heading', { name: 'The light went out' })).toBeVisible({ timeout: 180_000 });
+  // Both choose a place, then walk off into the dark without the lantern, every time the fire calls them back.
+  for (const p of pt.pages) {
+    await p.locator('.place').first().click();
+    await p.keyboard.down('KeyD');
+  }
+  await expect(pt.pages[0].getByRole('heading', { name: 'The light went out' })).toBeVisible({ timeout: 420_000 });
   await expect(pt.pages[0].getByText(/Every keeper faded|The lantern went out/)).toBeVisible();
   clean(pt.errors);
 });

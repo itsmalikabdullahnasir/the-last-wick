@@ -1,9 +1,12 @@
 import type Phaser from 'phaser';
-import { FLAMES, FLAME_INFO, SKINS, type Level, type Region, type Role } from '@lantern/shared';
+import { FLAMES, FLAME_INFO, SKINS, STONE_WEIGHTS, siteName, type Level, type Region, type Role } from '@lantern/shared';
 import { INK, blob, canvas, ink, mix, poly, rgba, seeded, shape, trace, type Ctx } from '@/art/brush';
-import { EMOTE_ICON, GLYPHS, PING_ICON } from '@/art/icons';
+import { EMOTE_ICON, GLYPHS, PING_ICON, SIGNS } from '@/art/icons';
 import { drawBoss, drawHands, drawHat, drawMaw, drawMawFace, drawKeeper, drawLantern, drawMark, drawPuddle, drawShadow, drawTallow, drawTallowFace, type View } from '@/art/keepers';
 import { PALETTES } from '@/art/palettes';
+import {
+  drawArm, drawBars, drawBlack, drawBlock, drawBoard, drawBrazier, drawCamp, drawCandle, drawFloodTile, drawGuard, drawHub, drawLandmark, drawLever, drawMound, drawPale, drawPan, drawPiece, drawPost, drawRaft, drawStep, drawTorch, drawWeight,
+} from '@/art/places';
 import {
   FLOOR_PROPS, WALL_PROPS, drawBowl, drawFont, drawFrog, drawRelic, drawStone, drawTablet, drawBeacon, drawBell, drawBlaze, drawBramble, drawCrank, drawFlask, drawHeavy, drawMemory, drawMirror, drawPlank, drawPlate, drawSeal, drawShard, drawSocket,
 } from '@/art/props';
@@ -60,6 +63,65 @@ function gate(ctx: Ctx, region: Region): void {
   ink(ctx, [[-15, -92], [0, -86], [15, -92]], 4, r);
 }
 
+/** Everything around the campfires. */
+function places(add: (...a: Parameters<typeof item>) => unknown, lv: Level): void {
+  const region = lv.region;
+  const pal = PALETTES[region];
+  const has = new Set(lv.sites.map((s) => s.kind));
+  for (const s of lv.sites) {
+    add(`land_${s.kind}`, 210, 250, 1.15, 105, 234, (c) => drawLandmark(c, s.kind, region, seeded(s.i * 13 + 5)));
+    add(`piece_${s.i}`, 64, 64, 1.9, 32, 46, (c) => drawPiece(c, siteName(region, s.kind).piece, seeded(s.i * 7 + 3)));
+  }
+  add('torch0', 44, 96, 1.6, 22, 86, (c) => drawTorch(c, seeded(5), false));
+  for (let f = 0; f < FRAMES; f++) {
+    add(`torch1_${f}`, 44, 96, 1.6, 22, 86, (c) => drawTorch(c, seeded(5), true, f / FRAMES));
+    add(`camp${f}`, 130, 112, 1.5, 65, 84, (c) => drawCamp(c, seeded(6), f / FRAMES));
+  }
+  for (let k = 0; k < 3; k++) add(`block${k}`, 70, 62, 1.4, 35, 48, (c) => drawBlock(c, seeded(k * 9 + 4), region));
+  add('candle', 18, 42, 2, 9, 36, (c) => drawCandle(c, seeded(5)));
+  add('post', 68, 74, 1.6, 30, 64, (c) => drawPost(c, seeded(5)));
+  add('bars', 64, 82, 1.4, 32, 70, (c) => drawBars(c, seeded(5), region));
+  add('lever0', 64, 72, 1.6, 32, 60, (c) => drawLever(c, seeded(5), false));
+  add('lever1', 64, 72, 1.6, 32, 60, (c) => drawLever(c, seeded(5), true));
+  add('pit', 76, 76, 1.2, 38, 38, (c) => {
+    const r = seeded(9);
+    const pts = blob(0, 0, 33, 32, r, 0.1, 14);
+    trace(c, pts);
+    c.fillStyle = mix(pal.deep, '#05070f', 0.6);
+    c.fill();
+    ink(c, pts, 3.4, r, { closed: true });
+  });
+  SIGNS.forEach((g, i) => add(`sign_${i}`, 48, 48, 1.8, 24, 24, (c) => {
+    const r = seeded(i + 11);
+    shape(c, poly([[-19, -19], [19, -20], [20, 19], [-20, 20]], r, 1.6), '#fbf0d2', r, { line: 3, shade: '#b89a66', blooms: 2 });
+    c.translate(-14.4, -14.4);
+    c.scale(1.2, 1.2);
+    Object.assign(c, { lineCap: 'round', lineJoin: 'round', lineWidth: 2.6, strokeStyle: '#17151d' });
+    c.stroke(new Path2D(g.d));
+  }));
+  if (has.has('tower')) add('step', 60, 56, 1.4, 30, 28, (c) => drawStep(c, seeded(5)));
+  if (has.has('hall')) add('board', 76, 80, 1.7, 38, 70, (c) => drawBoard(c, seeded(5)));
+  if (has.has('mill')) {
+    add('arm', 224, 44, 1.3, 4, 22, (c) => drawArm(c, seeded(5)));
+    add('hub', 80, 72, 1.4, 40, 36, (c) => drawHub(c, seeded(5)));
+  }
+  if (has.has('raft')) add('raft', 118, 88, 1.5, 59, 44, (c) => drawRaft(c, seeded(5)));
+  if (has.has('wind')) for (const on of [0, 1]) add(`brazier${on}`, 72, 114, 1.5, 36, 102, (c) => drawBrazier(c, seeded(5), on === 1));
+  if (has.has('maze')) {
+    add('pale', 62, 74, 1.4, 31, 62, (c) => drawPale(c, seeded(5)));
+    add('black', 66, 84, 1.4, 33, 70, (c) => drawBlack(c, seeded(5)));
+  }
+  if (has.has('locks')) add('flood', 72, 70, 1.3, 36, 35, (c) => drawFloodTile(c, seeded(5), pal.water));
+  for (const o of lv.obstacles) {
+    if (o.kind === 'map') for (const k of [0, 1]) add(`mound${k}`, 64, 42, 1.5, 32, 24, (c) => drawMound(c, seeded(5), k === 1));
+    if (o.kind === 'scale') {
+      add('pan', 172, 122, 1.4, 86, 61, (c) => drawPan(c, seeded(5)));
+      for (const w of STONE_WEIGHTS) add(`weight${w}`, 60, 70, 1.7, 30, 60, (c) => drawWeight(c, seeded(w), w));
+    }
+    if (o.kind === 'guard') for (let p = 0; p <= 3; p++) for (let f = 0; f < 3; f++) add(`guard${p}_${f}`, 210, 186, 1.35, 98, 152, (c) => drawGuard(c, seeded(5), f / 3, p));
+  }
+}
+
 /** Paints every sprite once and packs them into a few sheets, to keep the number of draw calls low. */
 export function bake(scene: Phaser.Scene, lv: Level, roles: Role[], hats: string[]): Sheet {
   const region = lv.region;
@@ -72,13 +134,15 @@ export function bake(scene: Phaser.Scene, lv: Level, roles: Role[], hats: string
 
   for (const h of new Set(hats)) if (h !== 'none') add(`hat_${h}`, 80, 60, 2, 34, 46, (c) => drawHat(c, h));
   const kinds = new Set(lv.obstacles.map((o) => o.kind));
-  if (kinds.has('code')) {
-    GLYPHS.forEach((g, i) => add(`glyph_${i}`, 48, 48, 2, 24, 24, (c) => {
+  if (kinds.has('code') || lv.sites.length)
+    SIGNS.forEach((g, i) => add(`glyph_${i}`, 48, 48, 2, 24, 24, (c) => {
       c.translate(-19, -19);
       c.scale(1.6, 1.6);
       Object.assign(c, { lineCap: 'round', lineJoin: 'round', lineWidth: 2.4, strokeStyle: '#17151d' });
       c.stroke(new Path2D(g.d));
     }));
+  if (lv.sites.length) places(add, lv);
+  if (kinds.has('code')) {
     GLYPHS.forEach((g, i) => add(`stone${i}`, 90, 64, 1.5, 45, 32, (c) => drawStone(c, seeded(i * 5 + 3), g.d)));
     add('tablet', 80, 90, 1.6, 40, 76, (c) => drawTablet(c, seeded(4)));
   }

@@ -10,6 +10,7 @@ import { GameShell } from './GameShell';
 import { InkBackdrop } from './InkBackdrop';
 import { InkButton, InkLink, InkTitle, RoleMark, TallowMark } from './Ink';
 import { Results } from './Results';
+import { Tune } from './Tune';
 
 const WHY: Record<string, [string, string]> = {
   missing: ['This fire has gone out', 'No room has this code any more. Rooms close a minute after everyone leaves.'],
@@ -119,6 +120,7 @@ function Lobby({ client, onLeave }: { client: RoomClient; onLeave: () => void })
         reach={95}
         options={{ lift: 0.16 }}
       />
+      <Tune />
       {everyone && <Campfire />}
       <main className="screen lobby">
         <header>

@@ -5,7 +5,7 @@
  *  2. COMPOSITE shows the same picture twice, as grey ink and as watercolour, and lets the paint memory choose.
  * The menus and the game share this code, so the whole interface obeys one rule.
  */
-export const MAX_LIGHTS = 12;
+export const MAX_LIGHTS = 16;
 
 const COMMON = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH

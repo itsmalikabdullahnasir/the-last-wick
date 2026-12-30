@@ -1,4 +1,4 @@
-import { Bot, castVote, createGame, createTutorial, step, type Cmd, type Emote, type GameEvent, type GameState, type PingKind, type HunterSeat, type Region, type Seat } from '@lantern/shared';
+import { Bot, castPlan, castVote, createGame, createTutorial, step, type Cmd, type Emote, type GameEvent, type GameState, type PingKind, type HunterSeat, type Region, type Seat } from '@lantern/shared';
 import type { Source } from './room';
 
 /** Runs the same rules inside this tab, with echoes (bots) as companions. Used by practice and the tutorial. */
@@ -60,6 +60,9 @@ export class LocalSource implements Source {
   }
   vote(option: number): void {
     castVote(this.view, this.you, option);
+  }
+  site(i: number): void {
+    castPlan(this.view, this.you, i);
   }
   emote(e: Emote): void {
     this.events.push({ k: 'emote', p: this.you, e });

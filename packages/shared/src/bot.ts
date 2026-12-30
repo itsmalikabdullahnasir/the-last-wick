@@ -1,5 +1,7 @@
 import { BTN, PLAYER_SPEED, WATCH_RANGE, REACH, THROW_RANGE, TILE, clamp, dist, flaskCapacity } from './constants';
-import { T, type Pt } from './level';
+import { T, isArea, type Pt } from './level';
+import { aboard, escapePlan, placePlan } from './bot-places';
+import { areaOf, campNow, darkTorch, siteAt } from './places';
 import { tileBlocked, type Mode, type MoveEnv } from './movement';
 import { ambientRadius, awake, currentObstacle, flashCost, moveEnv, playerMode } from './sim';
 import type { Cmd, GameView, PlayerState } from './state';
@@ -61,7 +63,7 @@ export function findPath(env: MoveEnv, from: Pt, to: Pt, mode: Mode): Pt[] | nul
   return out;
 }
 
-interface Plan { goal: Pt | null; stop: number; btn: number; aim: number | null; tap: number; mode?: 'push' }
+export interface Move { goal: Pt | null; stop: number; btn: number; aim: number | null; tap: number; mode?: 'push' }
 
 export class Bot {
   private path: Pt[] = [];
@@ -77,6 +79,7 @@ export class Bot {
   private noticed = 0;
   /** How long the lantern has lain on the ground, in steps. */
   private lying = 0;
+  private refill = false;
   constructor(readonly slot: number) {}
 
   think(g: GameView): Cmd {
@@ -140,11 +143,15 @@ export class Bot {
     return this.path[0] ?? null;
   }
 
-  private plan(g: GameView, me: PlayerState): Plan {
-    const idle: Plan = { goal: null, stop: 8, btn: 0, aim: null, tap: 0 };
+  private plan(g: GameView, me: PlayerState): Move {
+    const idle: Move = { goal: null, stop: 8, btn: 0, aim: null, tap: 0 };
     const l = g.lantern;
     if (me.wisp) return { ...idle, goal: { x: me.hx, y: me.hy }, stop: 30 };
     if (me.held && l.holder !== me.id) return { ...idle, tap: BTN.ACT };
+    if (g.vote || g.plan) return idle;
+    if (l.mode === 'taken') return { ...idle, goal: l, stop: 36, btn: dist(me.x, me.y, l.x, l.y) < 78 ? BTN.ACT : 0 };
+    if (g.escape >= 0) return escapePlan(g, me, idle, l.holder === me.id);
+    if (me.ride) return aboard(g, me, idle, g.level.sites[me.ride - 1]) ?? idle;
     if (l.holder === me.id) return this.planHolder(g, me, idle);
     return this.planHelper(g, me, idle);
   }
@@ -165,14 +172,14 @@ export class Bot {
     return best;
   }
 
-  private planHolder(g: GameView, me: PlayerState, base: Plan): Plan {
+  private planHolder(g: GameView, me: PlayerState, base: Move): Move {
     const l = g.lantern;
     const lv = g.level;
     const cur = currentObstacle(g);
     const def = lv.obstacles[cur];
     const others = g.players.filter((p) => p.id !== me.id && awake(p));
     const r = ambientRadius(g);
-    const plan: Plan = { ...base };
+    const plan: Move = { ...base };
     if (me.flasks > 0 && l.fuel < 66) return { ...plan, tap: BTN.ACT };
 
     const t = this.threat(g, l.fuel > 22 ? 330 : 210);
@@ -198,7 +205,7 @@ export class Bot {
       return plan;
     }
     const caught = others.find((p) => p.held && dist(p.x, p.y, me.x, me.y) < 700);
-    if (caught && !me.held) {
+    if (caught && !me.held && (siteAt(g, caught.x, caught.y) === siteAt(g, me.x, me.y) ? !(caught.held < 0 && siteAt(g, me.x, me.y)) : findPath(moveEnv(g), me, caught, 'hold') !== null && !siteAt(g, caught.x, caught.y))) {
       plan.goal = { x: caught.x, y: caught.y };
       plan.stop = 50;
       if (dist(me.x, me.y, caught.x, caught.y) < 74) plan.btn |= BTN.ACT;
@@ -210,8 +217,18 @@ export class Bot {
     }
     const straggler = others.some((p) => dist(p.x, p.y, me.x, me.y) > r * 1.25 && !p.lit);
 
+    const area = areaOf(g);
+    const camp = area ? campNow(g) : null;
+    if (camp) {
+      // The campfire fills the lantern.
+      this.refill = l.fuel < 30 || (this.refill && l.fuel < 88);
+      if (this.refill && !others.some((p) => p.flasks > 0) && !(g.obstacles[cur].fed && def.kind === 'guard')) {
+        defend();
+        return { ...plan, goal: camp, stop: 70 };
+      }
+    }
     // Running low: walk toward flasks so helpers can fetch them.
-    if (l.fuel < 48 && !others.some((p) => p.flasks > 0)) {
+    if (!area && l.fuel < 48 && !others.some((p) => p.flasks > 0)) {
       const f = nearestPickup(g, me, 'flask', def ? def.limitX : Infinity);
       if (f) {
         plan.goal = f;
@@ -222,6 +239,17 @@ export class Bot {
     }
 
     if (!def) return this.finaleHolder(g, me, plan, others, defend);
+    if (area) {
+      const p = placePlan(g, me, plan, { helpers: others, rank: -1, holding: true, path: findPath });
+      if (p) {
+        if (p.aim === null && t && dist(t.x, t.y, me.x, me.y) < 260) {
+          p.aim = Math.atan2(t.y - me.y, t.x - me.x);
+          const s = siteAt(g, me.x, me.y);
+          if (s?.kind !== 'maze') p.btn |= BTN.BEAM;
+        }
+        return p;
+      }
+    }
     const o = g.obstacles[cur];
     if (o.planks < def.planks) {
       const carrying = others.filter((p) => p.plank).length;
@@ -319,7 +347,7 @@ export class Bot {
   }
 
   /** Run, and keep the light flying forward. */
-  private chaseHolder(g: GameView, me: PlayerState, plan: Plan, others: PlayerState[]): Plan {
+  private chaseHolder(g: GameView, me: PlayerState, plan: Move, others: PlayerState[]): Move {
     const def = g.level.obstacles[currentObstacle(g)];
     plan.goal = { x: def.near.x, y: def.near.y };
     plan.stop = 14;
@@ -339,7 +367,7 @@ export class Bot {
     if (ahead && me.dash <= 0.2) return { ...plan, aim: Math.atan2(ahead.y - me.y, ahead.x - me.x), tap: BTN.THROW };
     return plan;
   }
-  private chaseHelper(g: GameView, me: PlayerState, plan: Plan, helpers: PlayerState[]): Plan {
+  private chaseHelper(g: GameView, me: PlayerState, plan: Move, helpers: PlayerState[]): Move {
     const l = g.lantern;
     const def = g.level.obstacles[currentObstacle(g)];
     const near = [...helpers].sort((a, b) => dist(a.x, a.y, l.x, l.y) - dist(b.x, b.y, l.x, l.y))[0];
@@ -356,7 +384,7 @@ export class Bot {
     return plan;
   }
 
-  private finaleHolder(g: GameView, me: PlayerState, plan: Plan, others: PlayerState[], defend: () => void): Plan {
+  private finaleHolder(g: GameView, me: PlayerState, plan: Move, others: PlayerState[], defend: () => void): Move {
     const lv = g.level;
     const b = g.boss;
     const ar = lv.arena;
@@ -440,11 +468,11 @@ export class Bot {
   }
 
   /** Everyone counts the same beat, so the bells ring together. */
-  private ring(g: GameView, plan: Plan, bells: Pt[]): void {
+  private ring(g: GameView, plan: Move, bells: Pt[]): void {
     const set = bells.every((s) => g.players.some((p) => awake(p) && dist(p.x, p.y, s.x, s.y) < 58));
     if (set && g.tick % 34 < 3) plan.btn |= BTN.ACT;
   }
-  private marks(g: GameView, me: PlayerState, plan: Plan): Plan | null {
+  private marks(g: GameView, me: PlayerState, plan: Move): Move | null {
     const up = g.players.filter((p) => awake(p) && !p.held);
     const i = up.findIndex((p) => p.id === me.id);
     if (i < 0 || i > 1) return null;
@@ -463,7 +491,7 @@ export class Bot {
     return d <= m ? p : { x: ar.x + ((p.x - ar.x) / d) * m, y: ar.y + ((p.y - ar.y) / d) * m };
   }
 
-  private planHelper(g: GameView, me: PlayerState, base: Plan): Plan {
+  private planHelper(g: GameView, me: PlayerState, base: Move): Move {
     const l = g.lantern;
     const lv = g.level;
     const cur = currentObstacle(g);
@@ -473,7 +501,7 @@ export class Bot {
     const active = g.players.filter(awake);
     const helpers = active.filter((p) => p.id !== l.holder);
     const rank = helpers.findIndex((p) => p.id === me.id);
-    const plan: Plan = { ...base };
+    const plan: Move = { ...base };
     const dl = dist(me.x, me.y, l.x, l.y);
     const limit = def ? def.limitX : Infinity;
 
@@ -484,8 +512,9 @@ export class Bot {
       if (!c) return this.chaseHelper(g, me, plan, helpers);
     }
     // Someone must carry the light.
+    const setdown = def?.kind === 'shadow' && o.planks >= def.planks && active.length === 2 && l.fuel > 25 && dist(l.x, l.y, def.stations[0].x, def.stations[0].y) < 60;
     const lifting = def?.kind === 'heavy' && active.length === 2 && !g.players.some((p) => p.wisp && p.connected);
-    if (l.mode === 'ground') {
+    if (l.mode === 'ground' && !setdown) {
       const fuelNow = me.flasks > 0 && l.fuel < 60;
       const nearest = [...active].sort((a, b) => dist(a.x, a.y, l.x, l.y) - dist(b.x, b.y, l.x, l.y))[0];
       // Whoever is closest takes it. If they do not, somebody else soon does.
@@ -502,7 +531,7 @@ export class Bot {
 
     const committed = (def?.kind === 'plates' || def?.kind === 'bridge') && o.progress > 0.2;
     const caught = g.players.find((p) => p.held && p.id !== me.id && awake(p) && dist(p.x, p.y, me.x, me.y) < 420);
-    if (caught && !me.grab && me.fade < 0.5 && helpers.filter((p) => !p.held).sort((a, b) => dist(a.x, a.y, caught.x, caught.y) - dist(b.x, b.y, caught.x, caught.y))[0]?.id === me.id) {
+    if (caught && !me.grab && me.fade < 0.5 && (!siteAt(g, caught.x, caught.y) || siteAt(g, caught.x, caught.y) === siteAt(g, me.x, me.y)) && helpers.filter((p) => !p.held).sort((a, b) => dist(a.x, a.y, caught.x, caught.y) - dist(b.x, b.y, caught.x, caught.y))[0]?.id === me.id) {
       plan.goal = { x: caught.x, y: caught.y };
       plan.stop = 44;
       plan.tap = 0;
@@ -533,6 +562,10 @@ export class Bot {
       plan.stop = 50;
       if (dl < REACH + 4) plan.tap = BTN.ACT;
       return plan;
+    }
+    if (def && isArea(def.kind)) {
+      const p = placePlan(g, me, plan, { helpers, rank, holding: false, path: findPath });
+      if (p) return p;
     }
     if (me.plank && def) {
       plan.goal = def.near;
@@ -627,7 +660,7 @@ export class Bot {
     }
 
     // Forage near the edge of the light.
-    if (!me.plank && def && o.planks < def.planks) {
+    if (!me.plank && def && !isArea(def.kind) && o.planks < def.planks) {
       const k = this.forage(g, me, 'plank', limit);
       if (k) return { ...plan, goal: k, stop: 6 };
     }
@@ -646,7 +679,7 @@ export class Bot {
     return plan;
   }
 
-  private finaleHelper(g: GameView, me: PlayerState, plan: Plan, helpers: PlayerState[], rank: number): Plan | null {
+  private finaleHelper(g: GameView, me: PlayerState, plan: Move, helpers: PlayerState[], rank: number): Move | null {
     const lv = g.level;
     const b = g.boss;
     if (b.mode === 'gone' || lv.tutorial) {
@@ -722,12 +755,14 @@ export class Bot {
     return best;
   }
 
-  private useAbility(g: GameView, me: PlayerState, plan: Plan): void {
+  private useAbility(g: GameView, me: PlayerState, plan: Move): void {
     if (me.cd > 0 || me.grab) return;
     if (me.role === 'warden') {
       if (g.shadows.some((s) => s.mode !== 'stun' && dist(s.x, s.y, me.x, me.y) < 190)) plan.tap = BTN.ABILITY;
     } else if (me.role === 'weaver') {
       if (g.players.some((p) => p.id !== me.id && awake(p) && (p.fade > 0.25 || me.fade > 0.25) && (p.lit || me.lit) && dist(p.x, p.y, me.x, me.y) < 320)) plan.tap = BTN.ABILITY;
+    } else if (me.role === 'ember') {
+      if (darkTorch(g, me) >= 0 && g.surprise !== 'blackout') plan.tap = BTN.ABILITY;
     } else if (me.role === 'moth') {
       if (g.pickups.some((k) => !k.taken && k.hidden && k.seen <= 0 && dist(k.x, k.y, me.x, me.y) < 420)) plan.tap = BTN.ABILITY;
     }

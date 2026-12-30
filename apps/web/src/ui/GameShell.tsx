@@ -10,7 +10,7 @@ import type { Source } from '@/game/room';
 import type { Running } from '@/game/start';
 import { rememberMemory } from '@/lib/journal';
 import { keyLabel, prefersReducedMotion } from '@/lib/settings';
-import { CampVote } from './Campfire';
+import { CampVote, JobCard, PlanMap } from './Campfire';
 import { InkButton, InkTitle } from './Ink';
 import { SettingsPanel, useSettings } from './SettingsPanel';
 import { TouchPad } from './TouchPad';
@@ -47,6 +47,12 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
   const [alarm, setAlarm] = useState(0);
   /** Somebody is being followed, and does not know it. */
   const [spy, setSpy] = useState(false);
+  /** The card with tonight's job, and the map when somebody opens it on the way. */
+  const full = source.view.level.sites.length > 0;
+  const [card, setCard] = useState(intro && full && source.view.hunter?.id !== source.you);
+  const [map, setMap] = useState(false);
+  const closeCard = useCallback(() => setCard(false), []);
+  const closeMap = useCallback(() => setMap(false), []);
   const running = useRef<Running | null>(null);
   const [epoch, setEpoch] = useState(0);
   const [stalled, setStalled] = useState(false);
@@ -68,6 +74,7 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
     ctl.onDevice = setDevice;
     if (window.matchMedia('(pointer: coarse)').matches) ctl.use('touch');
     ctl.onWheel = (open) => setWheel(open);
+    ctl.onMap = () => setMap((m) => !m);
     let quiet = 0;
     ctl.onShout = () => {
       const v = source.view;
@@ -144,11 +151,13 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
   }, [pausable]);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
-      if (e.code === 'Escape' && !panel) openPause(!pause);
+      if (e.code !== 'Escape' || panel) return;
+      if (map) setMap(false);
+      else openPause(!pause);
     };
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
-  }, [pause, panel, openPause]);
+  }, [pause, panel, map, openPause]);
   useEffect(() => {
     controls?.block(pause || panel || !!notice);
   }, [controls, pause, panel, notice]);
@@ -209,7 +218,7 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
           <InkButton tone="ember" onClick={() => window.location.reload()}>Try again</InkButton>
         </div>
       )}
-      {intro && ready && epoch === 0 && <RegionCard region={region} omen={source.view.level.omen} evil={evil} />}
+      {intro && ready && epoch === 0 && (evil || !full) && <RegionCard region={region} omen={source.view.level.omen} evil={evil} />}
       {goal && ready && (
         <div className="goal" key={goal.id} role="status">
           <h2>{goal.title}</h2>
@@ -228,12 +237,15 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
       )}
       {settings.captions && caption && <p className="caption" key={caption.id} role="log">{caption.text}</p>}
       <div className="corner">
+        {full && ready && <button type="button" className="blotbtn" onClick={() => setMap((m) => !m)} aria-label="Map and your job"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5 L9 3 L15 6 L21 4 V19 L15 21 L9 18 L3 20Z M9 3 V18 M15 6 V21" /></svg></button>}
         <button type="button" className="blotbtn" onClick={() => openPause(true)} aria-label="Pause and options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4 L7.5 20 M16 4 L16.5 20" /></svg></button>
       </div>
-      {controls && device === 'touch' && !pause && <TouchPad controls={controls} role={role} evil={evil} spy={spy} onShout={() => controls.onShout?.()} holding={holding} hint={hint} onWheel={() => setWheel((w) => !w)} />}
-      {device === 'keys' && ready && <KeyStrip holding={holding} role={role} evil={evil} />}
+      {controls && device === 'touch' && !pause && <TouchPad controls={controls} role={role} evil={evil} spy={spy} onShout={() => controls.onShout?.()} holding={holding} candle={full} hint={hint} onWheel={() => setWheel((w) => !w)} />}
+      {device === 'keys' && ready && <KeyStrip holding={holding} role={role} evil={evil} full={full} />}
       {alarm > 0 && <p className="behind" key={alarm} role="alert">Behind you!</p>}
       <CampVote source={source} />
+      {full && ready && !card && <PlanMap source={source} again={map} onClose={closeMap} device={device} />}
+      {ready && card && <JobCard source={source} region={region} onClose={closeCard} />}
       {wheel && <Wheel onPick={signal} onClose={() => setWheel(false)} />}
       {children}
       {notice && <div className="notice" role="alert"><p>{notice}</p></div>}
@@ -268,19 +280,19 @@ function RegionCard({ region, omen, evil }: { region: Region; omen: Omen; evil: 
 }
 
 /** A short key reminder that leaves once the player has used the controls for a while. */
-function KeyStrip({ holding, role, evil }: { holding: boolean; role: keyof typeof ROLE; evil: boolean }) {
+function KeyStrip({ holding, role, evil, full }: { holding: boolean; role: keyof typeof ROLE; evil: boolean; full: boolean }) {
   const { keys } = useSettings();
   const [old, setOld] = useState(false);
   useEffect(() => {
-    const t = window.setTimeout(() => setOld(true), 45_000);
+    const t = window.setTimeout(() => setOld(true), full ? 100_000 : 45_000);
     return () => window.clearTimeout(t);
-  }, []);
+  }, [full]);
   if (old) return null;
   const rows = evil
     ? [[keyLabel(keys.act), 'Grab somebody close'], [keyLabel(keys.ability), 'Send a shadow'], [`Right click or ${keyLabel(keys.throw)}`, 'Step through the dark']]
     : holding
     ? [['Left click', 'Focus the beam'], [`Right click or ${keyLabel(keys.throw)}`, 'Throw to a friend'], [keyLabel(keys.ability), 'Flash (costs fuel)'], [keyLabel(keys.drop), 'Set it down']]
-    : [[keyLabel(keys.act), 'Use, hold, lift'], [keyLabel(keys.ability), ROLE[role].ability], [keyLabel(keys.shout), 'Shout: behind you!'], [keyLabel(keys.wheel), 'Signal']];
+    : [[keyLabel(keys.act), 'Use, hold, lift'], [keyLabel(keys.ability), ROLE[role].ability], ...(full ? [[`Right click or ${keyLabel(keys.throw)}`, 'Light a candle'], [keyLabel(keys.map), 'Map and your job']] : []), [keyLabel(keys.shout), 'Shout: behind you!'], [keyLabel(keys.wheel), 'Signal']];
   return <ul className="keystrip" aria-label="Controls">{rows.map(([a, b]) => <li key={b}><kbd>{a}</kbd>{b}</li>)}</ul>;
 }
 

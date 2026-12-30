@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
-  Bot, DT, MAX_PLAYERS, PROTOCOL_VERSION, castVote, MIN_PLAYERS, RECONNECT_SECONDS, ROLES, RateLimit, clamp, createGame, encodeSnapshot, generateLevel, parseClient,
+  Bot, DT, MAX_PLAYERS, PROTOCOL_VERSION, castPlan, castVote, MIN_PLAYERS, RECONNECT_SECONDS, ROLES, RateLimit, clamp, createGame, encodeSnapshot, generateLevel, parseClient,
   reviveGame, serializeGame, signText, step, summarize, verifyGuest,
   type ClientMsg, type Cmd, type ErrorCode, type GameState, type LobbyInfo, type Region, type Role, type RunReport, type SaveState, type ServerMsg,
 } from '@lantern/shared';
@@ -65,6 +65,8 @@ export class Room extends DurableObject<Env> {
         else this.room.phase = 'lobby';
         if (this.game && this.sockets().length) this.run();
       }
+      // Everybody was ready when the object went to sleep: start counting again. People in a lobby send nothing that would.
+      if (this.room?.phase === 'lobby' && this.sockets().length) this.lobbyChanged();
     });
   }
 
@@ -202,6 +204,9 @@ export class Room extends DurableObject<Env> {
       case 'vote':
         if (this.game) castVote(this.game, seat.id, msg.i);
         return;
+      case 'site':
+        if (this.game) castPlan(this.game, seat.id, msg.i);
+        return;
       case 'region':
         if (room.phase === 'lobby' && this.host() === seat.id && this.countdown === null) room.region = msg.region;
         else return;
@@ -332,6 +337,8 @@ export class Room extends DurableObject<Env> {
           void this.begin();
         } else this.broadcast({ t: 'lobby', lobby: this.lobby() });
       }, 1000);
+      // Timers are lost when the object restarts, for example during a deployment. An alarm is not, and wakes it up.
+      void this.ctx.storage.setAlarm(Date.now() + 4500);
     } else if (!go && this.count) this.cancelCount();
     this.broadcast({ t: 'lobby', lobby: this.lobby() });
   }

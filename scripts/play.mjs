@@ -15,6 +15,8 @@ await p.getByLabel('Echoes').selectOption(bots);
 if (times.startsWith('menu')) { await p.waitForTimeout(1500); await p.screenshot({ path: `${out}-menu.png` }); await b.close(); process.exit(); }
 await p.getByRole('button', { name: 'Set out' }).click();
 await p.waitForSelector('.game[data-ready=true]', { timeout: 30000 });
+await p.getByRole('button', { name: 'To the fire' }).click({ timeout: 4000 }).catch(() => {});
+await p.evaluate(() => (window.__lk.source.view.plan = null));
 let at = 0;
 for (const t of times.split(',').map(Number)) {
   await p.waitForTimeout((t - at) * 1000); at = t;

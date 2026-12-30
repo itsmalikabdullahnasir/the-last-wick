@@ -1,18 +1,19 @@
 import * as Phaser from 'phaser';
 import {
   BEAM_HALF_ANGLE, BTN, FLAME_INFO, HUNTER_SPEED, beltAt, beamLength, chainFrom, chasing, unseenBy, DT, LAMP_RADIUS, T, THROW_RANGE, TILE, ambientRadius, angleDiff, awake, clamp, currentObstacle, dist, gustAt, hunter, isLit, moveEnv,
-  playerMode, playerSpeed, stepBody, tideAt, throwTarget, watches, type Body, type Cmd, type GameEvent, type GameView, type PingKind, type PlayerState, type Pt, type ShadowState,
+  playerMode, playerSpeed, stepBody, tideAt, tileAt, CAMP_RADIUS, throwTarget, watches, SITE_D, SITE_W, isArea, pieceLocked, siteName, type Body, type Cmd, type GameEvent, type GameView, type PingKind, type PlayerState, type Pt, type ShadowState,
 } from '@lantern/shared';
 import { mix, seeded } from '@/art/brush';
-import { GROUND_SCALE, SHEET_WORLD, paintSheet, sheetCount } from '@/art/ground';
+import { GROUND_SCALE, SHEET_WORLD, paintSheet, sheetCols, sheetRows } from '@/art/ground';
 import { HAT_AT } from '@/art/keepers';
 import { PALETTES, ROLE } from '@/art/palettes';
 import { MAX_LIGHTS } from '@/ink/glsl';
 import { getSettings, prefersReducedMotion } from '@/lib/settings';
-import { Sound } from './audio';
+import { Sound, type Scene } from './audio';
 import type { Controls } from './controls';
 import { goalFor, hintFor, type Goal, type Hint } from './hints';
 import { InkPipeline } from './InkPipeline';
+import { PlacesView, landmarkAt, pieceOf } from './PlacesView';
 import type { Source } from './room';
 import { FRAMES, VARIANTS, bake, type Sheet } from './textures';
 
@@ -90,13 +91,16 @@ export class PlayScene extends Phaser.Scene {
   /** Tall scenery that may stand between a keeper and the eye. */
   private cover: Phaser.GameObjects.Image[] = [];
   private tides: Phaser.GameObjects.Image[] = [];
-  private gfx!: Phaser.GameObjects.Graphics;
-  private over!: Phaser.GameObjects.Graphics;
+  gfx!: Phaser.GameObjects.Graphics;
+  over!: Phaser.GameObjects.Graphics;
+  private places!: PlacesView;
+  /** Half of what the camera sees, in world units. */
+  half = { x: 640, y: 400 };
   private paintFx!: Phaser.GameObjects.Particles.ParticleEmitter;
   private inkFx!: Phaser.GameObjects.Particles.ParticleEmitter;
   private sparkFx!: Phaser.GameObjects.Particles.ParticleEmitter;
   private air!: Phaser.GameObjects.Particles.ParticleEmitter;
-  private cam = { x: 0, y: 0, shake: 0, zoom: 1 };
+  cam = { x: 0, y: 0, shake: 0, zoom: 1 };
   private radius = 200;
   private fade = 0;
   private bloom = 0;
@@ -128,6 +132,9 @@ export class PlayScene extends Phaser.Scene {
   private flight: { x: number; y: number; trail: { x: number; y: number; t: number }[] } | null = null;
   private bounce = 0;
   private heartAt = 0;
+  private want: Scene = 'explore';
+  private wantAt = 0;
+  private airAt = 0;
   private whisperAt = 0;
 
   constructor() {
@@ -145,9 +152,20 @@ export class PlayScene extends Phaser.Scene {
     const f = this.sheet.get(key)!;
     return this.add.image(x, y, f.page, f.key).setOrigin(f.ax, f.ay).setScale(f.scale).setDepth(depth);
   }
-  private swap(i: Phaser.GameObjects.Image, key: string): void {
+  swap(i: Phaser.GameObjects.Image, key: string): void {
     const f = this.sheet.get(key)!;
     if (i.frame.name !== f.key) i.setTexture(f.page, f.key).setOrigin(f.ax, f.ay);
+  }
+
+  spark(x: number, y: number, n: number): void {
+    if (!this.calm) this.sparkFx.emitParticleAt(x, y, n);
+  }
+  dust(x: number, y: number, n: number): void {
+    this.inkFx.emitParticleAt(x, y, n);
+  }
+  /** Something tall that turns to glass when this keeper stands behind it. */
+  tallThing(img: Phaser.GameObjects.Image, half: number, h: number): void {
+    this.tall.push({ img, half, h });
   }
 
   create(): void {
@@ -157,9 +175,10 @@ export class PlayScene extends Phaser.Scene {
     const began = performance.now();
     this.sheet = bake(this, lv, g.players.map((p) => p.role), g.players.map((p) => p.hat));
     // Only the ground in view is painted now. The rest follows during the opening card, nearest first.
-    const at = this.me().x;
-    this.unpainted = Array.from({ length: sheetCount(lv) }, (_, i) => i).sort((p, q) => Math.abs((p + 0.5) * SHEET_WORLD - at) - Math.abs((q + 0.5) * SHEET_WORLD - at));
-    while (this.unpainted.length && Math.abs((this.unpainted[0] + 0.5) * SHEET_WORLD - at) < SHEET_WORLD / 2 + 760) this.paintNext();
+    this.cam.x = this.me().x;
+    this.cam.y = this.me().y;
+    for (let r = 0; r < sheetRows(lv); r++) for (let c = 0; c < sheetCols(lv); c++) this.unpainted.push([c, r]);
+    while (this.unpainted.length && this.paintNext(760, 520));
     this.dress();
     this.build();
 
@@ -184,6 +203,7 @@ export class PlayScene extends Phaser.Scene {
     this.boss = this.img('boss0', g.boss.x, g.boss.y).setVisible(false);
     this.gfx = this.add.graphics().setDepth(-400);
     this.over = this.add.graphics().setDepth(90_000);
+    this.places = new PlacesView(this);
 
     const blot = this.sheet.get('blot')!;
     const spark = this.sheet.get('spark')!;
@@ -219,18 +239,40 @@ export class PlayScene extends Phaser.Scene {
     this.b.ready();
   }
 
-  private unpainted: number[] = [];
-  private paintNext(): void {
-    const n = this.unpainted.shift();
-    if (n === undefined) return;
-    this.textures.addCanvas(`ground${n}`, paintSheet(this.view.level, n));
-    this.add.image(n * SHEET_WORLD, 0, `ground${n}`).setOrigin(0).setScale(1 / GROUND_SCALE).setDepth(-1000);
+  private unpainted: [number, number][] = [];
+  /** Paints the closest sheet of ground that is still blank and within reach of the view. */
+  private paintNext(w: number, h: number): boolean {
+    const off = ([c, r]: [number, number]) => Math.max(Math.abs((c + 0.5) * SHEET_WORLD - this.cam.x) - w, Math.abs((r + 0.5) * SHEET_WORLD - this.cam.y) - h);
+    let best = -1;
+    let bd = SHEET_WORLD / 2;
+    this.unpainted.forEach((q, i) => {
+      const d = off(q);
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    });
+    if (best < 0) return false;
+    const [c, r] = this.unpainted.splice(best, 1)[0];
+    this.textures.addCanvas(`ground${c}_${r}`, paintSheet(this.view.level, c, r));
+    this.add.image(c * SHEET_WORLD - 1 / GROUND_SCALE, r * SHEET_WORLD - 1 / GROUND_SCALE, `ground${c}_${r}`).setOrigin(0).setScale(1 / GROUND_SCALE).setDepth(-1000);
+    return true;
   }
 
   private dress(): void {
     const lv = this.view.level;
     const at = (c: number, r: number) => (c < 0 || r < 0 || c >= lv.w || r >= lv.h ? 0 : lv.tiles[r * lv.w + c]);
     const solid = (c: number, r: number) => at(c, r) === T.WALL;
+    // Nothing grows where a place's own building stands.
+    const plots = lv.sites.map(landmarkAt);
+    const built = (x: number, y: number) => plots.some((p) => Math.abs(p.x - x) < 150 && y > p.y - 130 && y < p.y + 150);
+    // Thin walls inside a place are low blocks, so they read as walls and hide nobody.
+    const inPlace = (c: number, r: number) => lv.sites.some((q) => c >= q.c0 && c < q.c0 + SITE_W && (r - q.row0) * q.dir >= 0 && (r - q.row0) * q.dir < SITE_D);
+    const gap = (c: number, r: number, dx: number, dy: number) => {
+      for (let d = 1; d <= 4; d++) if (!solid(c + dx * d, r + dy * d)) return d;
+      return 9;
+    };
+    const thin = (c: number, r: number) => inPlace(c, r) && (gap(c, r, 1, 0) + gap(c, r, -1, 0) <= 4 || gap(c, r, 0, 1) + gap(c, r, 0, -1) <= 4);
     for (let r = 0; r < lv.h; r++)
       for (let c = 0; c < lv.w; c++) {
         const v = at(c, r);
@@ -248,9 +290,13 @@ export class PlayScene extends Phaser.Scene {
           if ((v === T.FLOOR || v === T.SHALLOW || v === T.ICE) && !roomy && rn() < 0.2) this.props.push(this.img(`f${n}`, x + (rn() - 0.5) * 22, y + (rn() - 0.5) * 16).setScale(this.sheet.get(`f${n}`)!.scale * (0.5 + rn() * 0.3)).setFlipX(rn() < 0.5));
           continue;
         }
+        if (lv.sites.length && thin(c, r)) {
+          this.props.push(this.img(`block${n % 3}`, x, y + 17).setFlipX(rn() < 0.5));
+          continue;
+        }
         let edge = false;
-        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (!solid(c + dx, r + dy) && at(c + dx, r + dy) !== T.CHASM) edge = true;
-        if (!edge || rn() < 0.3) continue;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (!solid(c + dx, r + dy) && at(c + dx, r + dy) !== T.CHASM && at(c + dx, r + dy) !== T.DEEP) edge = true;
+        if (!edge || rn() < 0.3 || built(x, y)) continue;
         // Tall things never stand directly below open floor, or they would hide the keepers.
         const hides = [1, 2, 3].some((d) => !solid(c, r - d));
         const px = x + (rn() - 0.5) * 20;
@@ -331,7 +377,7 @@ export class PlayScene extends Phaser.Scene {
       if (q.kind === 'bowl') this.bowls.set(i, this.img(`bowl_${q.flame}`, q.x, q.y));
     });
     this.view.pickups.forEach((k) => {
-      const kind = k.kind === 'relic' ? 'relic' : k.kind === 'plank' ? (lv.obstacles[lv.pickups[k.i].section]?.kind === 'bridge' ? 'plank' : 'shard') : k.kind;
+      const kind = k.kind === 'relic' ? 'relic' : k.kind === 'plank' && lv.pickups[k.i].note >= 0 ? `piece_${lv.pickups[k.i].note}` : k.kind === 'plank' ? (lv.obstacles[lv.pickups[k.i].section]?.kind === 'bridge' ? 'plank' : 'shard') : k.kind;
       this.items.push(this.img(kind, k.x, k.y).setVisible(false));
     });
   }
@@ -343,6 +389,7 @@ export class PlayScene extends Phaser.Scene {
     // Everyone sees about the same area, whatever the shape of their screen.
     this.cam.zoom = clamp(Math.sqrt((w * h) / (1240 * 720)), 0.3 * this.res, 2.2 * this.res);
     this.cameras.main.setZoom(this.cam.zoom);
+    this.half = { x: w / this.cam.zoom / 2, y: h / this.cam.zoom / 2 };
   }
 
   /** Is anyone holding Tallow still by looking at him? */
@@ -399,7 +446,7 @@ export class PlayScene extends Phaser.Scene {
     }
     const body = g.shadows.find((q) => q.plan === 'human');
     const stopped = this.evil && !!body && body.mode !== 'prowl' && body.mode !== 'chase';
-    const can = !stopped && !me.grab && !me.held && g.phase === 'play' && me.connected && !me.bot;
+    const can = !stopped && !me.grab && !me.held && !me.ride && g.phase === 'play' && me.connected && !me.bot;
     if (!can) {
       this.predicting = false;
       return;
@@ -495,7 +542,8 @@ export class PlayScene extends Phaser.Scene {
       this.acc -= DT;
       this.tick();
     }
-    if (this.unpainted.length && this.game.loop.frame % 14 === 0) this.paintNext();
+    // Ground just out of view comes first. Ground further off is painted at leisure.
+    if (this.unpainted.length && this.game.loop.frame % 5 === 0 && !this.paintNext(this.half.x + 160, this.half.y + 120) && this.game.loop.frame % 20 === 0) this.paintNext(this.half.x + 1900, this.half.y + 900);
     const g = this.view;
     const t = time / 1000;
     for (const e of this.b.source.events.splice(0)) this.happen(e);
@@ -517,7 +565,7 @@ export class PlayScene extends Phaser.Scene {
     const me = this.me();
     for (const p of this.evil ? [...g.players, me] : g.players) {
       let at = pos('p', p.id, p);
-      if (p.id === me.id && (this.predicting || !this.b.source.remote) && !me.grab) {
+      if (p.id === me.id && (this.predicting || !this.b.source.remote) && !me.grab && !me.ride) {
         const k = this.acc / DT;
         at = { x: lerp(this.predPrev.x, this.pred.x, k) + this.err.x, y: lerp(this.predPrev.y, this.pred.y, k) + this.err.y };
       }
@@ -617,7 +665,8 @@ export class PlayScene extends Phaser.Scene {
     // A dash after a catch leaves a streak of warm sparks.
     if (p.dash > 0 && moving && !this.calm && Math.random() < 0.7) this.sparkFx.emitParticleAt(at.x + (Math.random() - 0.5) * 16, at.y - 6, 1);
     if (p.plank) {
-      const kind = this.view.level.obstacles[currentObstacle(this.view)]?.kind === 'bridge' ? 'plank' : 'shard';
+      const site = pieceOf(this.view, p);
+      const kind = site >= 0 ? `piece_${site}` : this.view.level.obstacles[currentObstacle(this.view)]?.kind === 'bridge' ? 'plank' : 'shard';
       this.swap(a.item, kind);
       a.item.setVisible(true).setPosition(at.x, at.y - 62 - bob).setScale(this.sheet.get(kind)!.scale * 0.8).setDepth(at.y + 0.2);
     } else if (p.flasks > 0 && p.role !== 'ember') {
@@ -627,7 +676,8 @@ export class PlayScene extends Phaser.Scene {
     if (moving && t - a.stepAt > 0.29) {
       a.stepAt = t;
       const lx = this.cam.x;
-      this.b.sound.play('step', clamp(1 - Math.abs(at.x - lx) / 700, 0, 1) * (p.id === this.you ? 1 : 0.5));
+      const under = tileAt(this.view.level, at.x, at.y);
+      this.b.sound.step(clamp(1 - Math.abs(at.x - lx) / 700, 0, 1) * (p.id === this.you ? 1 : 0.5), clamp((at.x - lx) / 600, -0.8, 0.8), under === T.SHALLOW || under === T.FLOOD);
     }
   }
 
@@ -682,6 +732,12 @@ export class PlayScene extends Phaser.Scene {
       this.lanternAt.x = x;
       this.lanternAt.y = y;
       depth = y + (l.mode === 'air' ? 200 : 1);
+      if (l.mode === 'taken') {
+        // Held high against his chest.
+        lift = 78 + Math.sin(t * 6) * 3;
+        spin = Math.sin(t * 5) * 0.2;
+        depth = y + 12;
+      }
     }
     if (l.mode === 'held') this.flight = null;
     this.ribbon(t);
@@ -758,10 +814,11 @@ export class PlayScene extends Phaser.Scene {
     const l = g.lantern;
     const cur = currentObstacle(g);
     const halfW = this.scale.width / this.cam.zoom / 2 + 190;
-    if (this.game.loop.frame % 12 === 0) for (const p of this.props) p.setVisible(Math.abs(p.x - this.cam.x) < halfW);
+    if (this.game.loop.frame % 12 === 0) this.cull(halfW, this.half.y + 230);
     const r = ambientRadius(g);
 
     for (const b of this.brambles) {
+      if (!b.img.visible) continue;
       const open = dist(b.x, b.y, l.x, l.y) < r * 0.95;
       // Briars curl away from the light and creep back when it leaves.
       const full = this.sheet.get('bramble0')!.scale * b.k;
@@ -774,12 +831,13 @@ export class PlayScene extends Phaser.Scene {
       const im = this.items[i];
       const show = !k.taken && (!k.hidden || k.seen > 0);
       im.setVisible(show);
-      if (show) im.setPosition(k.x, k.y + Math.sin(t * 2.4 + i) * 3).setDepth(k.y);
+      if (show) im.setPosition(k.x, k.y + Math.sin(t * 2.4 + i) * 3).setDepth(k.y).setAlpha(k.kind === 'plank' && pieceLocked(g, lv.pickups[k.i].note) ? 0.45 : 1);
     });
 
     for (const m of this.pads) {
       const d = lv.obstacles[m.o];
       const o = g.obstacles[m.o];
+      if (Math.abs(m.img.x - this.cam.x) > halfW) continue;
       if (d.kind === 'plates') {
         const on = o.solved || o.on[m.i];
         m.img.setScale(this.sheet.get('plate')!.scale * (on ? 0.93 : 1)).setTint(on ? 0xffe39a : 0xffffff);
@@ -884,7 +942,7 @@ export class PlayScene extends Phaser.Scene {
       }
     }
     const bc = lv.beacon;
-    const lit = g.phase === 'won' ? 1.25 : g.beacon * 0.7;
+    const lit = g.phase === 'won' || g.escape >= 0 ? 1.25 : g.beacon * 0.7;
     this.blaze.setVisible(lit > 0.02);
     if (lit > 0.02) {
       this.swap(this.blaze, `blaze${Math.floor(t * 9) % FRAMES}`);
@@ -892,7 +950,21 @@ export class PlayScene extends Phaser.Scene {
       const k = lerp(this.blaze.scaleX / f, lit, 1 - Math.exp(-dt * 5));
       this.blaze.setScale(f * k, f * k * (1 + Math.sin(t * 13) * 0.04));
     }
+    this.places.update(t, dt);
     if (g.beacon > 0) this.sparkFx.emitParticleAt(bc.x + (Math.random() - 0.5) * 40, bc.y - 130, 1);
+  }
+  /** Scenery far away is taken off the list altogether, so a big map costs no more than a small one. */
+  private cull(w: number, h: number): void {
+    const near = (o: Phaser.GameObjects.Image) => Math.abs(o.x - this.cam.x) < w && Math.abs(o.y - this.cam.y) < h;
+    const show = (o: Phaser.GameObjects.Image) => {
+      const on = near(o);
+      if (on === o.visible) return;
+      o.setVisible(on);
+      if (on) o.addToDisplayList();
+      else o.removeFromDisplayList();
+    };
+    for (const p of this.props) show(p);
+    for (const b of this.brambles) show(b.img);
   }
   private rays: { x: number; y: number; a: number; len: number }[] = [];
 
@@ -1128,15 +1200,20 @@ export class PlayScene extends Phaser.Scene {
       tx = lerp(tx, g.boss.x, this.evil ? 0 : 0.22);
       ty = lerp(ty, g.boss.y, this.evil ? 0 : 0.22);
     }
+    const end = g.level.escape?.exit;
     if (g.phase === 'won') {
-      tx = g.level.beacon.x;
-      ty = g.level.beacon.y - 80;
+      tx = end ? end.x - 60 : g.level.beacon.x;
+      ty = end ? end.y - 30 : g.level.beacon.y - 80;
+    } else if (g.escape >= 0) {
+      // Look where they are running, and feel the ground go.
+      tx += 130;
+      this.cam.shake = Math.max(this.cam.shake, 2.6);
     }
     const ease = 1 - Math.exp(-dt * (g.phase === 'won' ? 1.6 : 6));
     this.cam.x += (tx - this.cam.x) * ease;
     this.cam.y += (ty - this.cam.y) * ease;
-    const vw = this.scale.width / this.cam.zoom;
-    const vh = this.scale.height / this.cam.zoom;
+    const vw = this.half.x * 2;
+    const vh = this.half.y * 2;
     const W = g.level.w * TILE;
     const H = g.level.h * TILE;
     this.cam.x = vw < W ? clamp(this.cam.x, vw / 2, W - vw / 2) : W / 2;
@@ -1164,7 +1241,7 @@ export class PlayScene extends Phaser.Scene {
     const out = this.blackout > 0.12 ? 0.04 : this.blackout > 0 ? 0.55 : 1;
     const L = this.lanternAt;
     const lights: [number, number, number, number][] = [[L.x, L.y - 12, this.radius * flick * out, 1]];
-    lights.push([g.level.start.x, g.level.start.y - 20, LAMP_RADIUS, 1]);
+    if (Math.abs(g.level.start.x - this.cam.x) < vw) lights.push([g.level.start.x, g.level.start.y - 20, LAMP_RADIUS, 1]);
     g.obstacles.forEach((o, i) => {
       const f = g.level.obstacles[i].far;
       if (o.solved && Math.abs(f.x - this.cam.x) < vw) lights.push([f.x, f.y - 20, LAMP_RADIUS * (this.calm ? 1 : 1 + Math.sin(t * 5 + i) * 0.03), 1]);
@@ -1180,7 +1257,9 @@ export class PlayScene extends Phaser.Scene {
     }
     for (const q of this.rays) for (const k of [0.35, 0.7, 1]) lights.push([q.x + Math.cos(q.a) * q.len * k, q.y + Math.sin(q.a) * q.len * k, 46, 1]);
     if (g.boss.mode === 'dazed') lights.push([g.boss.x, g.boss.y, 90, 0.85]);
-    if (g.beacon > 0) lights.push([g.level.beacon.x, g.level.beacon.y - 120, 60 + g.beacon * 220, 1]);
+    if (g.beacon > 0 || g.escape >= 0) lights.push([g.level.beacon.x, g.level.beacon.y - 120, g.escape >= 0 ? 280 : 60 + g.beacon * 220, 1]);
+    if (end && g.escape >= 0) lights.push([end.x, end.y, 190, 1]);
+    lights.push(...this.places.lights(t));
     u.lights.fill(0);
     for (const q of g.level.rooms) {
       if (q.kind !== 'bowl' || Math.abs(q.x - this.cam.x) > vw) continue;
@@ -1200,13 +1279,48 @@ export class PlayScene extends Phaser.Scene {
     u.drain = g.phase === 'lost' ? 0.6 : 0.2;
     u.lift = getSettings().contrast ? 0.24 : this.evil ? 0.2 : 0.1 - this.hush * 0.09;
     if (this.blackout > 0.1) u.lift = -0.16;
+    else if (g.surprise === 'blackout') u.lift -= 0.1;
 
     this.b.sound.muffle(g.phase === 'won' ? 0 : clamp(((me.wisp ? 0.82 : me.fade) - 0.12) * 1.1, 0, 0.92));
     const near = g.shadows.some((s) => dist(s.x, s.y, a.x, a.y) < 330) ? 0.35 : 0;
     const boss = g.boss.mode !== 'sleep' && g.boss.mode !== 'gone' ? 1 : 0;
-    this.b.sound.tension += (Math.max(near, boss, chasing(g) ? 1.35 : 0, low * 0.7) - this.b.sound.tension) * dt;
+    this.b.sound.tension += (Math.max(near, boss, low * 0.7) - this.b.sound.tension) * dt;
+    this.listen(g, a, !!boss, near > 0 || low > 0.75);
   }
 
+  /** Chooses the music and the weather from what is going on around this keeper. */
+  private listen(g: GameView, a: { x: number; y: number }, boss: boolean, danger: boolean): void {
+    const snd = this.b.sound;
+    const o = g.level.obstacles[currentObstacle(g)];
+    const guard = o?.kind === 'guard' && g.obstacles[currentObstacle(g)].fed;
+    const fire = g.level.camps.reduce((m, c) => Math.max(m, c.from <= g.camped ? 1 - dist(c.x, c.y, a.x, a.y) / (CAMP_RADIUS * 2.2) : 0), 0);
+    let at = -1;
+    g.level.sites.forEach((d, i) => {
+      const c = a.x / TILE - d.c0;
+      const r = (a.y / TILE - d.row0) * d.dir;
+      if (!g.sites[i].done && c >= 0 && c < SITE_W && r >= -1 && r < SITE_D) at = i;
+    });
+    const kind = g.level.sites[at]?.kind;
+    const want: Scene = g.phase === 'won' ? 'won' : g.phase === 'lost' ? 'lost' : g.escape >= 0 ? 'escape' : boss || guard ? 'boss' : chasing(g) || g.lantern.mode === 'taken' ? 'chase' : g.plan || fire > 0.35 ? 'camp' : danger || g.surprise !== 'none' ? 'tense' : at >= 0 ? 'place' : 'explore';
+    // Danger is heard at once; calm has to last a moment before the music believes it.
+    const t = this.time.now / 1000;
+    const loud = want === 'chase' || want === 'boss' || want === 'escape' || want === 'won' || want === 'lost';
+    if (want !== this.want) {
+      this.want = want;
+      this.wantAt = t;
+    }
+    if (loud || t - this.wantAt > 1.6) snd.scene(want);
+    if (t < this.airAt) return;
+    this.airAt = t + 0.25;
+    const torch = g.level.torches.reduce((m, q, i) => (g.torches[i] > 0 ? Math.max(m, 0.7 - dist(q.x, q.y, a.x, a.y) / 420) : m), 0);
+    snd.weather({
+      fire: clamp(Math.max(fire * 1.2, torch), 0, 1),
+      rain: g.surprise === 'storm' ? 1 : 0,
+      wind: g.surprise === 'storm' ? 0.5 : kind === 'wind' ? 1 : 0,
+      water: kind === 'climb' || kind === 'raft' || kind === 'locks' || kind === 'mill' ? 0.9 : 0,
+      rumble: g.escape >= 0 && g.phase === 'play' ? 1 : g.lantern.mode === 'taken' ? 0.4 : 0,
+    });
+  }
   private streaks(g: { s: number; a: number }, cx: number, cy: number, vw: number, vh: number, t: number): void {
     const rn = seeded(5);
     for (let i = 0; i < 26; i++) {
@@ -1225,7 +1339,7 @@ export class PlayScene extends Phaser.Scene {
     if (g.phase === 'play') return;
     if (!this.endAt) this.endAt = t;
     if (g.phase === 'won' && Math.random() < dt * 24) {
-      const b = g.level.beacon;
+      const b = g.level.escape?.exit ?? g.level.beacon;
       this.paintFx.emitParticleAt(b.x + (Math.random() - 0.5) * 300, b.y - 120 + (Math.random() - 0.5) * 160, 3);
       this.sparkFx.emitParticleAt(b.x, b.y - 140, 3);
     }
@@ -1259,7 +1373,15 @@ export class PlayScene extends Phaser.Scene {
       case 'slip': snd.play('slip'); this.sparkFx.explode(20, e.x, e.y - 30); say('Slippery! Tallow loses his grip'); break;
       case 'frog': snd.play('croak', 1); this.paintFx.explode(8, e.x, e.y); say('It is a frog'); break;
       case 'strike': snd.play('strike', near, pan); this.paintFx.explode(22, e.x, e.y - 20); this.sparkFx.explode(12, e.x, e.y - 20); this.cam.shake += 4; break;
-      case 'flash': snd.play('flash', 1); this.burst = this.calm ? 0.5 : 1; this.ring(e.x, e.y, 340, 0xfff3c4); this.sparkFx.explode(44, e.x, e.y - 20); this.cam.shake += 7; break;
+      case 'flash':
+        if (e.x < 0) {
+          // Lightning, then the sound of it.
+          this.burst = this.calm ? 0.4 : 1;
+          snd.play('thunder', 1);
+          this.cam.shake += 5;
+          break;
+        }
+        snd.play('flash', 1); this.burst = this.calm ? 0.5 : 1; this.ring(e.x, e.y, 340, 0xfff3c4); this.sparkFx.explode(44, e.x, e.y - 20); this.cam.shake += 7; break;
       case 'dragged':
         snd.play('dragged', e.p === this.you ? 1 : 0.75);
         this.cam.shake += e.p === this.you ? 14 : 6;
@@ -1273,11 +1395,69 @@ export class PlayScene extends Phaser.Scene {
       case 'letgo': snd.play('slip'); say(e.p === this.you ? 'He looks at your light for a moment, and lets go' : `He lets ${name(e.p)} go`); break;
       case 'unmask': snd.play('unmask', near, pan); if (e.p === this.you) this.cam.shake += 5; break;
       case 'haunt': snd.play('haunt', near, pan); this.ring(e.x, e.y, 60, 0x9cc4ff); say(`${name(e.p)} ${e.p === this.you ? 'get' : 'gets'} in its way`); break;
-      case 'press': snd.play(this.kindNow() === 'chimes' ? 'bell' : 'press', near, pan); break;
-      case 'wrong': snd.play('wrong', 1); this.cam.shake += 4; say('Wrong stone. Start again'); break;
+      case 'press':
+        snd.play(this.kindNow() === 'chimes' ? 'bell' : 'press', near, pan);
+        if (this.kindNow() === 'map') {
+          this.dust(e.x, e.y, 6);
+          this.paintFx.explode(14, e.x, e.y - 10);
+          say('The right spot. Dig on');
+        }
+        break;
+      case 'wrong':
+        snd.play('wrong', near, pan);
+        this.cam.shake += 3;
+        if (this.kindNow() === 'map') {
+          this.dust(e.x, e.y, 10);
+          say('Nothing here but something with teeth');
+        } else say(isArea(this.kindNow() as 'map') ? `Wrong door. ${name(e.p)} ${e.p === this.you ? 'are' : 'is'} back at the start` : 'Wrong stone. Start again');
+        break;
+      case 'plan': snd.play('paper'); break;
+      case 'storm': snd.play('thunder'); say('A storm breaks. The rain wants the flame'); break;
+      case 'blackout': this.blackout = 1; snd.play('blackout'); say('Every torch goes out at once'); break;
+      case 'calm': snd.play('memory', 0.6); say('It passes'); break;
+      case 'stolen': snd.play('stolen'); this.cam.shake += 16; this.inkFx.explode(50, e.x, e.y - 30); say('Tallow has taken the lantern!'); break;
+      case 'wonback': snd.play('wonback'); this.cheerAt = this.time.now / 1000; this.cam.shake += 8; this.paintFx.explode(44, e.x, e.y - 40); this.sparkFx.explode(30, e.x, e.y - 40); say('The lantern is yours again'); break;
+      case 'escape': snd.play('quake'); this.cam.shake += 20; say('The beacon is lit, and the ground is letting go. Run!'); break;
+      case 'again': snd.play('wisp'); snd.play('revive'); say(e.n > 0 ? `The fire calls you back. It can do that ${e.n === 1 ? 'one more time' : `${e.n} more times`}` : 'The fire calls you back, one last time'); break;
+      case 'candle': snd.play('candle', near, pan); this.sparkFx.explode(5, e.x, e.y - 34); break;
+      case 'candleout': snd.play('candleout', near, pan); if (e.p === this.you) say('Your candle is out. Get back to a light'); break;
+      case 'torch': snd.play('torch', near, pan); this.sparkFx.explode(18, e.x, e.y - 46); this.ring(e.x, e.y - 10, 135, 0xffc95e); break;
+      case 'piece': {
+        snd.play('piece', 1);
+        const d = g.level.sites[e.n ?? 0];
+        const n = siteName(g.level.region, d.kind);
+        this.paintFx.explode(34, e.x, e.y - 14);
+        this.ring(e.x, e.y - 10, 150, 0xffd46b);
+        this.cam.shake += 5;
+        squash(e.p, 1);
+        say(`${name(e.p)} ${e.p === this.you ? 'have' : 'has'} the ${n.piece}. Something heard that`);
+        break;
+      }
+      case 'tumble': snd.play('tumble', near, pan); squash(e.p, 1); this.dust(e.x, e.y, 8); if (e.p === this.you) this.cam.shake += 6; break;
+      case 'splash': snd.play('splash', near, pan); this.splash(e.x, e.y); break;
+      case 'lever': snd.play(e.n === 2 ? 'stone' : 'lever', near, pan); if (e.n === 1) say('Somewhere a store of fuel opens'); break;
+      case 'door': snd.play(e.n ? 'door' : 'doorshut', near * 0.9, pan); break;
+      case 'wheel': snd.play(e.n ? 'wheelstop' : 'wheelgo', near, pan); break;
+      case 'yank': snd.play('yank', near, pan); if (e.n !== undefined) squash(e.n, 1); this.sparkFx.explode(12, e.x, e.y - 20); break;
+      case 'sign': snd.play('sign', near, pan); this.ring(e.x, e.y, 300, 0xffc4d8); break;
+      case 'grip': snd.play('grip', near, pan); this.cam.shake += 5; this.splash(e.x, e.y); say('Hands on the raft!'); break;
+      case 'row': snd.play('row', near * 0.8, pan); break;
+      case 'gutter': snd.play('gutter', near, pan); if (e.p === this.you) say('The wind is eating the flame. Somebody stand in front of it'); break;
+      case 'brazier': snd.play('torch', 1, pan); this.sparkFx.explode(40, e.x, e.y - 40); this.burst = 0.3; say('The brazier burns. The frost lets go'); break;
+      case 'combo':
+        snd.play('combo', 1, pan);
+        this.cam.shake += 6;
+        this.burst = Math.max(this.burst, this.calm ? 0.2 : 0.45);
+        this.ring(e.x, e.y - 10, 220, 0xffd46b);
+        this.paintFx.explode(30, e.x, e.y - 20);
+        say(['A wall of fire!', 'A dome of light!', 'Dust on the thread. Everybody is quick'][e.n] ?? '');
+        break;
+      case 'guardwake': snd.play('guardwake'); this.cam.shake += 16; this.inkFx.explode(60, e.x, e.y); say('The Gatekeeper wakes'); break;
+      case 'guardhit': snd.play('guardhit', 1, pan); this.cam.shake += 12; this.paintFx.explode(50, e.x, e.y - 50); say(e.n === 3 ? 'The last pin! It sinks back into the ground' : `A pin comes loose. ${3 - (e.n ?? 1)} to go`); break;
+      case 'guardroar': snd.play('guardroar', near, pan); this.cam.shake += 8; break;
       case 'chime': snd.play('chime', 1); this.ring(e.x, e.y, 120, 0xffd46b); this.paintFx.explode(12, e.x, e.y - 20); break;
       case 'flame': snd.play('flame', 1); this.paintFx.explode(20, e.x, e.y - 24); this.burst = 0.4; say(`${FLAME_INFO[g.flame].name}. ${FLAME_INFO[g.flame].text}`); break;
-      case 'campfire': snd.play('revive', 1); break;
+      case 'campfire': snd.play('camp', 1); break;
       case 'boon': snd.play('boon', 1); for (const a of this.actors.values()) this.sparkFx.explode(8, a.x, a.y - 30); break;
       case 'perfect': this.cheerAt = this.time.now / 1000; snd.play('perfect', 1); this.ring(e.x, e.y - 8, 130, 0xfff3c4); this.paintFx.explode(26, e.x, e.y - 24); say(e.p === this.you ? 'Perfect catch! The flame steadies' : `Perfect catch by ${name(e.p)}`); break;
       case 'hush': snd.play('hush'); say('The music stops'); break;
@@ -1357,6 +1537,10 @@ export class PlayScene extends Phaser.Scene {
       case 'won': snd.play('won'); this.cam.shake += 10; break;
       case 'lost': snd.play('lost'); break;
     }
+  }
+  private splash(x: number, y: number): void {
+    for (let i = 0; i < 3; i++) this.time.delayedCall(i * 90, () => this.ring(x, y, 40 + i * 26, 0xeafffb));
+    this.paintFx.explode(10, x, y);
   }
   private kindNow(): string {
     return this.view.level.obstacles[currentObstacle(this.view)]?.kind ?? '';

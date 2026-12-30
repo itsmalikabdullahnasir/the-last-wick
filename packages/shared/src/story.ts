@@ -100,6 +100,17 @@ export const OMENS: Omen[] = [
 export const omenOf = (seed: number): Omen => OMENS[(Math.imul(seed + 11, 2654435761) >>> 9) % OMENS.length];
 
 /** What walks in the dark, and what to do about it. */
+/** How to play, in the order it happens. */
+export const HOW_IT_GOES = [
+  { name: 'Your job', text: 'Everybody gets a card: who you are, what you can do that nobody else can, who you need, and a small secret worth points at the end.' },
+  { name: 'The campfire', text: 'The map shows the places around you. Each one keeps a piece that the big gate needs. Choose where to go, in pairs if you are four. The fire is also where you wake up if the night goes wrong.' },
+  { name: 'The places', text: 'One of you goes in and one makes it possible: shines the light, holds the crank, reads out the signs. What you see is not always what your friend sees, so talk.' },
+  { name: 'Candles', text: 'Light one from the lantern, a torch or a fire. It burns for a minute, it is small, and more things notice it. It lets a pair go where the lantern is not.' },
+  { name: 'The way back', text: 'Whoever carries a piece is slow and needs a guard. Pulling it loose makes a noise, and something always hears.' },
+  { name: 'The big gate', text: 'It has a puzzle of its own that nobody can solve alone. Behind it is the next fire.' },
+  { name: 'Moves you make together', text: 'Ember and Weaver: a wall of fire along the thread. Ember and Warden: a dome of light. Moth and Weaver: dust that makes everybody quick.' },
+  { name: 'The beacon', text: 'When it is lit, the ground begins to fall. Run, all of you, and bring the light.' },
+];
 export const BESTIARY = [
   { id: 'tallow', name: 'Tallow, the Unlit', text: 'The first keeper, made of cold wax. He cannot be fought. He only moves when nobody is looking at him, and his touch takes all your colour at once.', beat: 'One of you must keep facing him while the others work. Take turns. The beam held on him sends him away sooner.' },
   { id: 'follow', name: 'Tallow, behind you', text: 'Sometimes he picks one keeper and walks after them. That keeper cannot see him. Everyone else can.', beat: 'Shout! There is a key for it. The keeper must turn round and look him in the face.' },
@@ -108,5 +119,7 @@ export const BESTIARY = [
   { id: 'hands', name: 'Grasping Hands', text: 'They wait in black puddles outside the light and catch your feet.', beat: 'Puddles are harmless while lit. If a friend is caught, stand beside them and pull, or bring the lantern.' },
   { id: 'stalker', name: 'Stalkers', text: 'They follow whoever strays furthest from the others.', beat: 'Stay together. Bright light drives them off and the beam burns them.' },
   { id: 'snuffer', name: 'Snuffers', text: 'They draw a long breath, then rush in to blow out the lantern.', beat: 'Step into their path, or meet them with the beam.' },
+  { id: 'guard', name: 'The Gatekeeper', text: 'It sleeps in front of the second big gate, held shut by three pins in its back. It wakes hungry.', beat: 'It can only look at the lantern. One of you holds the light and leads it round, the others get behind it and pull out the pins.' },
+  { id: 'thief', name: 'Tallow, with your lantern', text: 'Some nights he does not come for you. He comes for the light, and walks away with it.', beat: 'He goes round the campfire with it held high. Get close and pull it back. Two of you are twice as strong.' },
   { id: 'frog', name: 'The frog', text: 'It is a frog.', beat: 'You could say hello.' },
 ];
