@@ -35,3 +35,5 @@
 | **A friend as Tallow can break a stare after three seconds** | Bots showed that two disciplined keepers could freeze him for a whole run, which is no fun for the friend playing him. |
 | **Runs with a friend as Tallow are not in the ledger** | Friends could agree to go easy, and the scores would mean nothing. |
 | **Hats are earned from saved runs and change no rules** | Something to come back for, with no advantage over new players. |
+| **In the chase, Tallow never takes the last one standing, and the fallen return at the lamp** | A two-keeper team could lose a whole night to one stumble or one second of bad connection. He still catches people, but only a friend playing him can finish the last one. |
+| **The game clock uses true frame time, not Phaser's** | After slow frames Phaser reports about 16 ms whatever really passed. At 8 frames a second the game ran at an eighth of its speed. |

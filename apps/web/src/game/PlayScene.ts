@@ -484,10 +484,13 @@ export class PlayScene extends Phaser.Scene {
 
   /* ---------- every frame ---------- */
 
-  override update(time: number, delta: number): void {
+  override update(time: number): void {
+    // Phaser's own delta reports about 16 ms after slow frames, however long they took. On a weak
+    // computer that turned the whole game into slow motion, so the true time is used.
+    const delta = this.game.loop.rawDelta;
     if (this.frames.length < 20_000) this.frames.push(delta);
     const dt = Math.min(0.1, delta / 1000);
-    this.acc = Math.min(this.acc + dt, DT * 5);
+    this.acc = Math.min(this.acc + delta / 1000, DT * 6);
     while (this.acc >= DT) {
       this.acc -= DT;
       this.tick();
@@ -1267,6 +1270,7 @@ export class PlayScene extends Phaser.Scene {
         }
         say(e.p === this.you ? 'Tallow has you! Your friends can still pull you back' : this.evil ? `You have ${name(e.p)}. Pull them into the dark` : `Tallow is dragging ${name(e.p)} away. After them!`);
         break;
+      case 'letgo': snd.play('slip'); say(e.p === this.you ? 'He looks at your light for a moment, and lets go' : `He lets ${name(e.p)} go`); break;
       case 'unmask': snd.play('unmask', near, pan); if (e.p === this.you) this.cam.shake += 5; break;
       case 'haunt': snd.play('haunt', near, pan); this.ring(e.x, e.y, 60, 0x9cc4ff); say(`${name(e.p)} ${e.p === this.you ? 'get' : 'gets'} in its way`); break;
       case 'press': snd.play(this.kindNow() === 'chimes' ? 'bell' : 'press', near, pan); break;

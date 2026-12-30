@@ -84,6 +84,19 @@ function drag(g: GameState, s: ShadowState, steer: number | null): void {
   s.y = p.y + Math.sin(a) * 30;
   s.a = a;
   if (s.tm > 0) return;
+  if (s.plan !== 'human' && !g.players.some((q) => q !== p && awake(q) && !q.held)) {
+    // He never takes the last one. He looks at the light for a moment, and lets go.
+    p.held = 0;
+    p.free = 0;
+    p.fade = Math.min(p.fade, 0.4);
+    p.shield = Math.max(p.shield, 3);
+    g.events.push({ k: 'letgo', p: p.id, x: p.x, y: p.y });
+    if (s.plan === 'chase') {
+      s.mode = 'stun';
+      s.tm = 3.5;
+    } else leave(g, s, 'hushend');
+    return;
+  }
   g.events.push({ k: 'taken', p: p.id, x: p.x, y: p.y });
   fall(g, p);
   if (s.plan === 'chase') s.mode = 'chase';

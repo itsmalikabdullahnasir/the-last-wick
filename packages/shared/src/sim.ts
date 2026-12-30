@@ -697,6 +697,11 @@ function solve(g: GameState, i: number): void {
     g.shadows = g.shadows.filter((s) => s.kind !== 'tallow');
     if (g.hunter) g.hunter.hide = 14;
     g.nextHunt = g.t + 75;
+    // Whoever fell on the way finds the others at the lamp.
+    for (const p of g.players) if (p.wisp && p.connected) {
+      Object.assign(p, { wisp: false, revive: 0, fade: 0.35, shield: 2, vx: 0, vy: 0, x: d.near.x - 2 * TILE + p.id * 14, y: d.near.y + 16 });
+      g.events.push({ k: 'revive', p: p.id, x: p.x, y: p.y });
+    }
     g.events.push({ k: 'escaped', x: d.x, y: d.y });
   }
   // Every other gate has a campfire behind it.

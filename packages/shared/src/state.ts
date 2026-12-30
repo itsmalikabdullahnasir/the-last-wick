@@ -103,7 +103,7 @@ export type GameEvent =
   | { k: 'catch' | 'throw' | 'pickup' | 'drop' | 'feed' | 'refuse' | 'wisp' | 'revive' | 'ability' | 'plank' | 'memory' | 'grab' | 'flask'; p: number; x: number; y: number; n?: number }
   | { k: 'grabbed' | 'freed' | 'taken' | 'perfect'; p: number; x: number; y: number; n?: number }
   | { k: 'hush' | 'hushend' | 'sent' | 'frog' | 'chase' | 'escaped' | 'blink' | 'strike' | 'flash' | 'spotted' | 'slip'; x: number; y: number }
-  | { k: 'dragged' | 'unmask' | 'haunt' | 'press' | 'wrong' | 'chime' | 'flame'; p: number; x: number; y: number; n?: number }
+  | { k: 'letgo' | 'dragged' | 'unmask' | 'haunt' | 'press' | 'wrong' | 'chime' | 'flame'; p: number; x: number; y: number; n?: number }
   | { k: 'campfire' }
   | { k: 'boon'; n: number; from: 'vote' | 'relic' }
   | { k: 'solved'; o: number; x: number; y: number }

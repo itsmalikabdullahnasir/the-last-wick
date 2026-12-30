@@ -2,7 +2,7 @@
  * Plays real runs over the network with bot keepers, to test a deployed or local stack end to end.
  *   tsx scripts/bots.ts --web https://... --rt https://... --n 3 --region forest [--lose] [--room CODE] [--seconds 60] [--drop] [--hunt]
  */
-import { Bot, HunterBot, PROTOCOL_VERSION, applySnapshot, createGame, packCmd, type Cmd, type GameView, type Region, type ServerMsg } from '../packages/shared/src/index';
+import { Bot, HunterBot, currentObstacle, PROTOCOL_VERSION, applySnapshot, createGame, packCmd, type Cmd, type GameEvent, type GameView, type Region, type ServerMsg } from '../packages/shared/src/index';
 
 const arg = (k: string, d = '') => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : (process.argv[i + 1]?.startsWith('--') || !process.argv[i + 1] ? 'true' : process.argv[i + 1]); };
 const WEB = arg('web', 'http://127.0.0.1:3100');
@@ -41,11 +41,20 @@ function open(code: string, tok: string, i: number, rk: string | null = null): C
       else if (m.t === 'start') c.view = createGame(m.region, m.seed, m.seats, undefined, m.hunter);
       else if (m.t === 's' && c.view) {
         applySnapshot(c.view, m.d);
+        if (i === 0) note(c.view, m.d.e ?? []);
         if (i === 0) { const now = performance.now(); if (last) gaps.push(now - last); last = now; }
       } else if (m.t === 'over') c.over = m;
     };
   });
   return c;
+}
+/** The last things that happened, printed when a run is lost. */
+const diary: string[] = [];
+function note(v: GameView, evs: GameEvent[]): void {
+  const where = v.level.obstacles[currentObstacle(v)]?.kind ?? v.level.boss;
+  for (const e of evs) if (!['ping', 'emote', 'ability', 'flask', 'press'].includes(e.k)) diary.push(`${v.t.toFixed(1)} ${where} ${e.k} ${'p' in e ? e.p : ''}`);
+  if (v.tick % 20 === 0) diary.push(`${v.t.toFixed(0)} ${where} fuel ${v.lantern.fuel.toFixed(0)} ${v.lantern.mode}${v.lantern.holder} ${v.players.map((p) => `p${p.id}(${p.x.toFixed(0)},${p.y.toFixed(0)} fade ${p.fade.toFixed(1)}${p.wisp ? ' wisp' : ''}${p.held ? ' held' : ''})`).join(' ')} lamp(${v.lantern.x.toFixed(0)},${v.lantern.y.toFixed(0)}) ${v.shadows.filter((s) => s.kind === 'tallow').map((s) => `T(${s.x.toFixed(0)},${s.y.toFixed(0)} ${s.mode})`).join('')}`);
+  if (diary.length > 90) diary.shift();
 }
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -110,5 +119,6 @@ const o = cs.find((c) => c.over)?.over;
 gaps.sort((a, b) => a - b);
 const q = (k: number) => gaps[Math.floor(gaps.length * k)]?.toFixed(0);
 console.log(`[${tag}] ${o ? (o.result.won ? 'WON' : `LOST (${o.why})`) : 'STOPPED'} t=${v.t.toFixed(0)}s wall=${((Date.now() - t0) / 1000).toFixed(0)}s save=${o?.save} votes=${votes} gifts=${v.boons.length}${o?.hunter ? ` caught=${o.hunter.caught}` : ''} score=${o?.result.score} | snapshot gap ms p50=${q(0.5)} p95=${q(0.95)} p99=${q(0.99)} max=${q(0.9999)} | sent ${sent} msgs | ${(bytes / 1024 / Math.max(1, v.t)).toFixed(1)} KB/s per client`);
+if (o && !o.result.won && !lose) console.log(diary.join('\n'));
 cs.forEach((c) => c.ws.close());
 process.exit(o && o.result.won !== lose ? 0 : 1);

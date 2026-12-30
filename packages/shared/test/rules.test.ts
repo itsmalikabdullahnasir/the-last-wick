@@ -245,12 +245,12 @@ describe('Tallow', () => {
     expect(v.wisp).toBe(false);
   });
   it('keeps them if nobody comes', () => {
-    const g = game();
+    const g = game(['ember', 'weaver', 'moth']);
     summon(g, 300);
     run(g, 8, () => ({ aim: 3.1 }), (s) => s.players.some((p) => p.held));
     const v = g.players.find((p) => p.held)!;
     Object.assign(g.lantern, { mode: 'ground', holder: -1, x: g.level.start.x, y: g.level.start.y });
-    put(g, 1 - v.id, g.level.start.x, g.level.start.y);
+    for (const p of g.players) put(g, p.id, g.level.start.x, g.level.start.y);
     put(g, v.id, g.level.start.x + 700, g.level.start.y);
     v.fade = 0;
     run(g, 9, () => ({ aim: 3.1 }), () => v.wisp);
@@ -343,6 +343,44 @@ describe('the chase', () => {
     expect(g.obstacles[i].solved).toBe(true);
     expect(hunter(g)).toBeUndefined();
   });
+  it('never takes the last one standing', () => {
+    const { g, d } = ready();
+    put(g, 1, d.startX + 20, g.players[0].y);
+    run(g, 0.1, () => ({}));
+    Object.assign(g.players[0], { wisp: true, fade: 1, hx: g.players[0].x, hy: g.players[0].y });
+    const s = hunter(g)!;
+    const p = g.players[1];
+    p.held = s.id;
+    Object.assign(s, { mode: 'drag', tm: 0.5 });
+    Object.assign(g.lantern, { mode: 'ground', holder: -1, x: p.x + 60, y: p.y });
+    let let_go = false;
+    run(g, 1, () => ({}), (q) => (let_go ||= q.events.some((e) => e.k === 'letgo')));
+    expect(let_go).toBe(true);
+    expect([p.held, p.wisp, g.phase]).toEqual([0, false, 'play']);
+    expect(s.mode).toBe('stun');
+  });
+  it('takes a keeper whose friend is still on their feet', () => {
+    const { g, d } = ready();
+    put(g, 1, d.startX + 20, g.players[0].y);
+    run(g, 0.1, () => ({}));
+    const s = hunter(g)!;
+    g.players[1].held = s.id;
+    Object.assign(s, { mode: 'drag', tm: 0.5 });
+    put(g, 0, d.startX - 400, d.y);
+    run(g, 1, () => ({}));
+    expect(g.players[1].wisp).toBe(true);
+  });
+  it('gives the fallen back at the lamp', () => {
+    const { g, d, i } = ready();
+    put(g, 1, d.startX + 20, g.players[0].y);
+    run(g, 0.1, () => ({}));
+    Object.assign(g.players[1], { wisp: true, fade: 1, hx: g.players[1].x, hy: g.players[1].y });
+    put(g, 0, d.near.x, d.near.y);
+    run(g, 0.8, () => ({}));
+    expect(g.obstacles[i].solved).toBe(true);
+    expect(g.players[1].wisp).toBe(false);
+    expect(dist(g.players[1].x, g.players[1].y, d.near.x, d.near.y)).toBeLessThan(120);
+  });
 });
 
 describe('a friend as Tallow', () => {
@@ -373,6 +411,16 @@ describe('a friend as Tallow', () => {
     expect(g.players.some((p) => p.held)).toBe(true);
     expect(g.shadows.filter((s) => s.kind === 'tallow')).toHaveLength(1);
     expect(g.lantern.holder).toBe(-1);
+  });
+  it('may take the last one, unlike the real Tallow', () => {
+    const g = hunt();
+    const p = g.players[1];
+    Object.assign(g.players[0], { wisp: true, fade: 1, hx: g.players[0].x, hy: g.players[0].y });
+    Object.assign(g.lantern, { mode: 'ground', holder: -1 });
+    g.shadows.push({ id: 77, kind: 'tallow', plan: 'human', x: p.x + 30, y: p.y, hp: 1, mode: 'drag', tm: 0.3, a: 0, cool: 9, skin: -1 });
+    p.held = 77;
+    run(g, 1, () => ({}));
+    expect(p.wisp).toBe(true);
   });
 });
 
