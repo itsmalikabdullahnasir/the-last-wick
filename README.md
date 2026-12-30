@@ -4,6 +4,13 @@ A co-op browser game for 2 to 4 players. The world is living grey ink; the team 
 
 **Play:** https://play-lantern-keepers.vercel.app
 
+![The landing page: colour blooming over an ink landscape](docs/landing.jpg)
+
+| | |
+| --- | --- |
+| ![Ink Forest](docs/forest.jpg) | ![Hauling a bridge together in the Drowned Library](docs/library.jpg) |
+| ![The Unlit Moth on the Glass Mountain](docs/mountain.jpg) | ![The lobby when everyone is ready](docs/lobby.jpg) |
+
 - One lantern. Whoever holds it is slow and cannot gather, but can focus a beam. Pass it, throw it, set it down.
 - Outside the light you fade in about 8 seconds and become a wisp. Friends bring you back by carrying the light to where you fell.
 - Seven obstacles per run, drawn from five kinds, and none can be solved by one keeper alone. Then a boss.
