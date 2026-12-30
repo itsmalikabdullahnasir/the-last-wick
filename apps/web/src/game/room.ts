@@ -55,6 +55,7 @@ export class RoomClient implements Source {
   private next: WebSocket | null = null;
   private renewal = 0;
   private patience = 0;
+  private mismatchAt = 0;
 
   constructor(readonly code: string) {
     this.route = savedRoute();
@@ -218,6 +219,7 @@ export class RoomClient implements Source {
         this.tries = 0;
         this.lostAt = 0;
         this.welcomed = true;
+        this.mismatchAt = 0;
         // Written only when it changes, so a relay is given up after a few hours and the direct line gets another chance.
         if (savedRoute() !== this.route) saveRoute(this.route);
         if (this.route === 'relay') this.renewLater(RELAY_RENEW);
@@ -255,6 +257,11 @@ export class RoomClient implements Source {
         this.set({ over: m, status: 'over' });
         break;
       case 'err':
+        // Just after an update a room may still run the old server for a moment. Keep knocking before asking for a reload.
+        if (m.code === 'version') {
+          this.mismatchAt ||= Date.now();
+          if (Date.now() - this.mismatchAt < 40_000) return this.gone(ws);
+        }
         this.set({ status: 'refused', error: m.code });
         break;
     }
