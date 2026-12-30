@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lantern-keepers-realtime",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "vars": {
+    "WEB_URL": "https://play-lantern-keepers.vercel.app",
+    "ALLOWED_ORIGINS": "https://play-lantern-keepers.vercel.app"
+  }
+  // Secret (never in this file): SHARED_SECRET. Locally it lives in .dev.vars.
+}

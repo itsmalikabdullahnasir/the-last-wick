@@ -1,0 +1,250 @@
+'use client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { EMOTES, PINGS, type Emote, type GameEvent, type PingKind, type Region } from '@lantern/shared';
+import { EMOTE_ICON, PING_ICON } from '@/art/icons';
+import { PALETTES, ROLE } from '@/art/palettes';
+import { Controls, type Device } from '@/game/controls';
+import { Sound } from '@/game/audio';
+import type { Goal, Hint } from '@/game/hints';
+import type { Source } from '@/game/room';
+import type { Running } from '@/game/start';
+import { keyLabel, prefersReducedMotion } from '@/lib/settings';
+import { InkButton, InkTitle } from './Ink';
+import { SettingsPanel, useSettings } from './SettingsPanel';
+import { TouchPad } from './TouchPad';
+
+interface Props {
+  source: Source;
+  region: Region;
+  onEnd: () => void;
+  onLeave: () => void;
+  /** Connection trouble, shown over a dimmed world. */
+  notice?: string;
+  intro?: boolean;
+  children?: React.ReactNode;
+  onEvent?: (e: GameEvent) => void;
+  onReady?: (r: Running) => void;
+  pausable?: (on: boolean) => void;
+  leaveLabel?: string;
+}
+
+export function GameShell({ source, region, onEnd, onLeave, notice, intro = true, children, onEvent, onReady, pausable, leaveLabel = 'Leave the run' }: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const settings = useSettings();
+  const [controls, setControls] = useState<Controls | null>(null);
+  const [device, setDevice] = useState<Device>('keys');
+  const [hint, setHint] = useState<Hint | null>(null);
+  const [goal, setGoal] = useState<Goal | null>(null);
+  const [caption, setCaption] = useState<{ text: string; id: number } | null>(null);
+  const [wheel, setWheel] = useState(false);
+  const [pause, setPause] = useState(false);
+  const [panel, setPanel] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [holding, setHolding] = useState(false);
+  const running = useRef<Running | null>(null);
+  const cb = useRef({ onEnd, onEvent, onReady });
+  useEffect(() => {
+    cb.current = { onEnd, onEvent, onReady };
+  });
+
+  useEffect(() => {
+    const el = host.current!;
+    const ctl = new Controls(el);
+    const sound = new Sound();
+    sound.start(region);
+    const wake = () => sound.start(region);
+    window.addEventListener('pointerdown', wake);
+    window.addEventListener('keydown', wake);
+    const hide = () => sound.suspend(document.hidden);
+    document.addEventListener('visibilitychange', hide);
+    ctl.onDevice = setDevice;
+    if (window.matchMedia('(pointer: coarse)').matches) ctl.use('touch');
+    ctl.onWheel = (open) => setWheel(open);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the controls object belongs to this mounted canvas
+    setControls(ctl);
+    let dead = false;
+    let n = 0;
+    void (async () => {
+      const [{ startGame }] = await Promise.all([import('@/game/start'), document.fonts?.ready]);
+      if (dead) return;
+      const run = startGame(el, {
+        source, controls: ctl, sound, hint: setHint, goal: setGoal, caption: (text) => setCaption({ text, id: ++n }), ended: () => cb.current.onEnd(),
+        ready: () => setReady(true), event: (e) => cb.current.onEvent?.(e),
+      });
+      running.current = run;
+      Object.assign(window, { __lk: { source, play: run.play } });
+      cb.current.onReady?.(run);
+    })();
+    const poll = window.setInterval(() => setHolding(source.view.lantern.holder === source.you), 120);
+    return () => {
+      dead = true;
+      window.clearInterval(poll);
+      window.removeEventListener('pointerdown', wake);
+      window.removeEventListener('keydown', wake);
+      document.removeEventListener('visibilitychange', hide);
+      running.current?.destroy();
+      running.current = null;
+      ctl.destroy();
+      sound.stop();
+    };
+  }, [source, region]);
+
+  const openPause = useCallback((on: boolean) => {
+    setPause(on);
+    pausable?.(on);
+  }, [pausable]);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.code === 'Escape' && !panel) openPause(!pause);
+    };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [pause, panel, openPause]);
+  useEffect(() => {
+    if (controls) controls.blocked = pause || panel || !!notice;
+  }, [controls, pause, panel, notice]);
+  useEffect(() => {
+    if (!caption) return;
+    const t = window.setTimeout(() => setCaption(null), 3400);
+    return () => window.clearTimeout(t);
+  }, [caption]);
+
+  const signal = (k: PingKind | Emote) => {
+    setWheel(false);
+    const run = running.current;
+    if (!run) return;
+    if ((PINGS as readonly string[]).includes(k)) {
+      const c = controls!;
+      const a = run.play.actors.get(source.you)!;
+      let x = a.x;
+      let y = a.y;
+      if (c.device === 'keys' && wheelAt.current) {
+        const p = run.play.toWorld(wheelAt.current.x, wheelAt.current.y);
+        x = p.x;
+        y = p.y;
+      }
+      source.ping(k as PingKind, x, y);
+    } else source.emote(k as Emote);
+  };
+  // The place under the pointer when the wheel opened is where the mark goes.
+  const wheelAt = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (wheel && controls) wheelAt.current = controls.mouse.moved ? { x: controls.mouse.x, y: controls.mouse.y } : null;
+  }, [wheel, controls]);
+
+  const me = source.view.players.find((p) => p.id === source.you)!;
+  const k = settings.keys;
+  const keyName = hint ? { act: keyLabel(k.act), hold: `Hold ${keyLabel(k.act)}`, throw: keyLabel(k.throw), beam: keyLabel(k.beam), ability: keyLabel(k.ability), none: '' }[hint.key] : '';
+  const padName = hint ? { act: 'A', hold: 'Hold A', throw: 'B', beam: 'RT', ability: 'X', none: '' }[hint.key] : '';
+
+  return (
+    <div className="game" data-ready={ready} data-device={device}>
+      <div ref={host} className="game-host" />
+      {!ready && <p className="loading" role="status">Grinding the ink</p>}
+      {intro && ready && <RegionCard region={region} />}
+      {goal && ready && (
+        <div className="goal" key={goal.id} role="status">
+          <h2>{goal.title}</h2>
+          <p>{goal.text}</p>
+        </div>
+      )}
+      {hint && ready && !(device === 'touch' && hint.key !== 'none') && (
+        <div className="prompt">{hint.key !== 'none' && <kbd>{device === 'pad' ? padName : keyName}</kbd>}<span>{hint.text}</span></div>
+      )}
+      {hint && ready && device === 'touch' && hint.key !== 'none' && <div className="prompt touch"><span>{hint.text}</span></div>}
+      {settings.captions && caption && <p className="caption" key={caption.id} role="log">{caption.text}</p>}
+      <div className="corner">
+        <button type="button" className="blotbtn" onClick={() => openPause(true)} aria-label="Pause and options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4 L7.5 20 M16 4 L16.5 20" /></svg></button>
+      </div>
+      {controls && device === 'touch' && !pause && <TouchPad controls={controls} role={me.role} holding={holding} hint={hint} onWheel={() => setWheel((w) => !w)} />}
+      {device === 'keys' && ready && <KeyStrip holding={holding} role={me.role} />}
+      {wheel && <Wheel onPick={signal} onClose={() => setWheel(false)} />}
+      {children}
+      {notice && <div className="notice" role="alert"><p>{notice}</p></div>}
+      {pause && (
+        <div className="pause" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+          <h2 id="pause-title">{pausable ? 'Resting' : 'The world keeps turning'}</h2>
+          {!pausable && <p>Your friends are still out there. Set the lantern down before you go.</p>}
+          <InkButton tone="teal" size="l" onClick={() => openPause(false)} autoFocus>Back to the light</InkButton>
+          <InkButton tone="gold" onClick={() => setPanel(true)}>Settings</InkButton>
+          <InkButton tone="ember" onClick={onLeave}>{leaveLabel}</InkButton>
+        </div>
+      )}
+      {panel && <SettingsPanel onClose={() => setPanel(false)} />}
+    </div>
+  );
+}
+
+function RegionCard({ region }: { region: Region }) {
+  const [show, setShow] = useState(true);
+  useEffect(() => {
+    const t = window.setTimeout(() => setShow(false), prefersReducedMotion() ? 2200 : 3400);
+    return () => window.clearTimeout(t);
+  }, []);
+  if (!show) return null;
+  const p = PALETTES[region];
+  return (
+    <div className="region-card" aria-hidden="true">
+      <InkTitle as="h2">{p.name}</InkTitle>
+      <p>{p.line}</p>
+    </div>
+  );
+}
+
+/** A short key reminder that leaves once the player has used the controls for a while. */
+function KeyStrip({ holding, role }: { holding: boolean; role: keyof typeof ROLE }) {
+  const { keys } = useSettings();
+  const [old, setOld] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setOld(true), 45_000);
+    return () => window.clearTimeout(t);
+  }, []);
+  if (old) return null;
+  const rows = holding
+    ? [['Left click', 'Focus the beam'], [`Right click or ${keyLabel(keys.throw)}`, 'Throw to a friend'], [keyLabel(keys.drop), 'Set it down']]
+    : [[keyLabel(keys.act), 'Use, hold, lift'], [keyLabel(keys.ability), ROLE[role].ability], [keyLabel(keys.wheel), 'Signal']];
+  return <ul className="keystrip" aria-label="Controls">{rows.map(([a, b]) => <li key={b}><kbd>{a}</kbd>{b}</li>)}</ul>;
+}
+
+function Wheel({ onPick, onClose }: { onPick: (k: PingKind | Emote) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const pick = useRef<PingKind | Emote | null>(null);
+  const [over, setOver] = useState<PingKind | Emote | null>(null);
+  const latest = useRef(onPick);
+  useEffect(() => {
+    latest.current = onPick;
+    pick.current = over;
+  });
+  useEffect(() => {
+    // Releasing the wheel key over a petal sends it.
+    return () => {
+      if (pick.current) latest.current(pick.current);
+    };
+  }, []);
+  const choose = (k: PingKind | Emote) => {
+    pick.current = null;
+    setOver(null);
+    onPick(k);
+  };
+  return (
+    <div className="wheel" ref={ref} role="dialog" aria-label="Signals" onPointerDown={(e) => e.target === ref.current && onClose()}>
+      <div className="wheel-in">
+        {PINGS.map((k, i) => {
+          const a = (i / PINGS.length) * Math.PI * 2 - Math.PI / 2;
+          return (
+            <button key={k} type="button" className="petal" data-over={over === k} style={{ '--x': Math.cos(a), '--y': Math.sin(a) } as React.CSSProperties} onPointerEnter={(e) => e.pointerType !== 'touch' && setOver(k)} onPointerLeave={() => setOver(null)} onClick={() => choose(k)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={PING_ICON[k].d} style={{ stroke: PING_ICON[k].color }} /></svg>{PING_ICON[k].label}
+            </button>
+          );
+        })}
+        <div className="wheel-core">
+          {EMOTES.map((k) => (
+            <button key={k} type="button" aria-label={EMOTE_ICON[k].label} data-over={over === k} onPointerEnter={(e) => e.pointerType !== 'touch' && setOver(k)} onPointerLeave={() => setOver(null)} onClick={() => choose(k)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={EMOTE_ICON[k].d} /></svg>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

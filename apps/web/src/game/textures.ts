@@ -1,0 +1,184 @@
+import type Phaser from 'phaser';
+import { SKINS, type Level, type Region, type Role } from '@lantern/shared';
+import { INK, blob, canvas, ink, mix, poly, rgba, seeded, shape, trace, type Ctx } from '@/art/brush';
+import { paintGround } from '@/art/ground';
+import { EMOTE_ICON, PING_ICON } from '@/art/icons';
+import { drawBoss, drawKeeper, drawLantern, drawMark, drawShadow, type View } from '@/art/keepers';
+import { PALETTES } from '@/art/palettes';
+import {
+  FLOOR_PROPS, WALL_PROPS, drawBeacon, drawBell, drawBramble, drawCrank, drawFlask, drawHeavy, drawMemory, drawMirror, drawPlank, drawPlate, drawSeal, drawShard, drawSocket,
+} from '@/art/props';
+import { makeNoise } from '@/ink/glsl';
+
+export const FRAMES = 4;
+export const VARIANTS = 10;
+interface Item { key: string; cv: HTMLCanvasElement; ax: number; ay: number; scale: number }
+export interface Frame { page: string; key: string; ax: number; ay: number; scale: number }
+export type Sheet = Map<string, Frame>;
+
+function item(key: string, w: number, h: number, scale: number, ax: number, ay: number, draw: (c: Ctx) => void): Item {
+  const [cv, ctx] = canvas(w * scale, h * scale);
+  ctx.scale(scale, scale);
+  ctx.translate(ax, ay);
+  draw(ctx);
+  return { key, cv, ax: ax / w, ay: ay / h, scale };
+}
+
+function gate(ctx: Ctx, region: Region): void {
+  const r = seeded(region.length * 5);
+  const pal = PALETTES[region];
+  if (region === 'forest') {
+    for (let i = 0; i < 11; i++) {
+      const x = -58 + r() * 116;
+      const w = 9 + r() * 9;
+      ink(ctx, [[x, 6], [x + (r() - 0.5) * 60, -60 - r() * 40], [-x * 0.6 + (r() - 0.5) * 40, -150 - r() * 40]], w + 3, r, { taper: false });
+      ink(ctx, [[x, 6], [x + (r() - 0.5) * 6, -60], [-x * 0.6, -150]], w * 0.35, r, { color: '#7b4a35', a: 0.8 });
+    }
+  } else if (region === 'library') {
+    shape(ctx, poly([[-62, 6], [-60, -176], [60, -180], [62, 6]], r, 3), '#7d3b2d', r, { line: 4.5, shade: '#2c141c', blooms: 8 });
+    shape(ctx, poly([[-48, -6], [-46, -164], [46, -166], [48, -6]], r, 2), '#a5482f', r, { line: 3, shade: '#4f1a22', blooms: 6 });
+    ink(ctx, [[0, -4], [1, -85], [0, -166]], 4, r, { taper: false });
+  } else {
+    for (const [x, h, w] of [[-44, 150, 24], [44, 158, 24], [-14, 182, 26], [18, 172, 24]] as const)
+      shape(ctx, poly([[x - w, 6], [x - w * 0.8, -h * 0.8], [x, -h], [x + w * 0.8, -h * 0.76], [x + w, 6]], r, 2), mix(pal.wall[0], '#ffffff', r() * 0.3), r, { line: 4, light: '#ffffff', shade: '#2b4f7c', blooms: 6 });
+  }
+  // The sealed eye that opens when the keepers have done their part.
+  shape(ctx, blob(0, -92, 26, 26, r, 0.03, 18), pal.accent2, r, { line: 4, shade: '#8a4a1c' });
+  ink(ctx, [[-15, -92], [0, -86], [15, -92]], 4, r);
+}
+
+/** Paints every sprite once and packs them into a few sheets, to keep the number of draw calls low. */
+export function bake(scene: Phaser.Scene, lv: Level, roles: Role[]): Sheet {
+  const region = lv.region;
+  const items: Item[] = [];
+  const add = (...a: Parameters<typeof item>) => items.push(item(...a));
+  for (const role of new Set(roles))
+    for (const view of ['front', 'back', 'side'] as View[])
+      for (let f = 0; f < FRAMES; f++) add(`k_${role}_${view}_${f}`, 96, 116, 2, 48, 104, (c) => drawKeeper(c, role, view, f / FRAMES));
+  for (const role of roles) add(`mark_${role}`, 30, 30, 2, 15, 15, (c) => drawMark(c, role, 11));
+
+  const floorSet = FLOOR_PROPS[region];
+  const wallSet = WALL_PROPS[region];
+  for (let i = 0; i < VARIANTS; i++) {
+    const w = wallSet[i % wallSet.length];
+    add(`w${i}`, w.w + 30, w.h + 44, 1.15, (w.w + 30) / 2, w.h + 22, (c) => w.draw(c, seeded(i * 77 + 5)));
+    const f = floorSet[i % floorSet.length];
+    add(`f${i}`, f.w + 20, f.h + 26, 1.4, (f.w + 20) / 2, f.h + 12, (c) => f.draw(c, seeded(i * 31 + 9)));
+  }
+  add('flask', 40, 44, 2, 20, 34, (c) => drawFlask(c, seeded(4)));
+  add('plank', 66, 36, 2, 33, 26, (c) => drawPlank(c, seeded(4)));
+  add('shard', 44, 44, 2, 22, 34, (c) => drawShard(c, seeded(4)));
+  add('memory', 60, 50, 2, 30, 38, (c) => drawMemory(c, seeded(4)));
+  add('heavy', 120, 100, 1.6, 60, 74, (c) => drawHeavy(c, seeded(8), region));
+  add('plate', 96, 66, 1.5, 48, 33, (c) => drawPlate(c, seeded(8)));
+  add('crank', 70, 80, 1.6, 35, 68, (c) => drawCrank(c, seeded(8)));
+  add('mirror', 70, 96, 1.6, 35, 80, (c) => drawMirror(c, seeded(8)));
+  add('seal', 60, 60, 1.6, 30, 30, (c) => drawSeal(c, seeded(8)));
+  add('bell', 90, 100, 1.6, 45, 86, (c) => drawBell(c, seeded(8)));
+  add('socket', 110, 80, 1.4, 55, 40, (c) => drawSocket(c, seeded(8)));
+  add('beacon', 160, 210, 1.6, 80, 180, (c) => drawBeacon(c, seeded(8)));
+  add('gate', 150, 210, 1.4, 75, 194, (c) => gate(c, region));
+  add('deck', 60, 150, 1.4, 30, 75, (c) => {
+    const r = seeded(6);
+    for (const x of [-22, 22]) ink(c, [[x * 0.2 - 25, x * 3], [0, x * 3 + 3], [25, x * 3]], 5, r, { taper: false });
+    for (const x of [-15, 0, 15]) shape(c, poly([[x - 8, -66], [x + 6, -68], [x + 7, 66], [x - 7, 68]], r, 2), mix('#c98a4b', '#e9c186', r()), r, { line: 2.4, shade: '#6e3d25' });
+  });
+  for (let i = 0; i < 3; i++) add(`bramble${i}`, 90, 74, 1.4, 45, 44, (c) => drawBramble(c, seeded(i * 9 + 2)));
+  for (const k of ['stalker', 'snuffer'] as const) for (let f = 0; f < FRAMES; f++) add(`s_${k}_${f}`, 100, 90, 1.5, 50, 42, (c) => drawShadow(c, k, f / FRAMES));
+  for (let f = 0; f < 6; f++) add(`boss${f}`, 250, 200, 1.4, 125, 110, (c) => drawBoss(c, lv.boss, f / 6));
+  for (const s of SKINS) add(`lantern_${s.id}`, 36, 56, 2, 18, 50, (c) => drawLantern(c, s.color));
+  add('lamp', 60, 60, 1.6, 30, 46, (c) => {
+    const r = seeded(3);
+    for (let i = 0; i < 5; i++) shape(c, blob(Math.cos(i * 1.25) * 15, Math.sin(i * 1.25) * 6, 7, 5, r, 0.1, 9), '#b9b3aa', r, { line: 1.8 });
+    shape(c, [[-9, 0], [-11, -12], [-4, -20], [1, -34], [6, -20], [11, -11], [8, 0], [0, 3]], '#f7a92c', r, { line: 2, light: '#fff3b0', shade: '#d8442a' });
+  });
+  add('wisp', 50, 60, 2, 25, 40, (c) => {
+    const r = seeded(3);
+    shape(c, [[-10, 2], [-13, -8], [-7, -18], [2, -32], [6, -18], [13, -7], [9, 3], [0, 7]], '#e9f4ff', r, { line: 2.2, shade: '#8fb2d8' });
+    for (const s of [-1, 1]) {
+      c.fillStyle = INK;
+      c.beginPath();
+      c.ellipse(s * 4, -5, 1.8, 2.8, 0, 0, 6.28);
+      c.fill();
+    }
+  });
+  add('blot', 40, 40, 1, 20, 20, (c) => {
+    trace(c, blob(0, 0, 14, 14, seeded(2), 0.25, 14));
+    c.fillStyle = '#ffffff';
+    c.fill();
+  });
+  add('spark', 24, 24, 1.5, 12, 12, (c) => {
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, 11);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.4, 'rgba(255,255,255,.65)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g;
+    c.fillRect(-12, -12, 24, 24);
+  });
+  add('shade', 90, 34, 1, 45, 17, (c) => {
+    const g = c.createRadialGradient(0, 0, 4, 0, 0, 42);
+    g.addColorStop(0, 'rgba(20,14,30,.6)');
+    g.addColorStop(0.7, 'rgba(20,14,30,.35)');
+    g.addColorStop(1, 'rgba(20,14,30,0)');
+    c.scale(1, 0.38);
+    c.fillStyle = g;
+    c.fillRect(-45, -45, 90, 90);
+  });
+  const icon = (key: string, d: string, color: string) =>
+    add(key, 44, 44, 2, 22, 22, (c) => {
+      trace(c, blob(0, 0, 19, 19, seeded(key.length * 7), 0.06, 16));
+      c.fillStyle = '#17151d';
+      c.fill();
+      c.strokeStyle = rgba('#efe6d2', 0.95);
+      c.lineWidth = 1.6;
+      c.stroke();
+      c.translate(-12.6, -12.6);
+      c.scale(1.05, 1.05);
+      c.lineCap = c.lineJoin = 'round';
+      c.lineWidth = 2.3;
+      c.strokeStyle = color;
+      c.stroke(new Path2D(d));
+    });
+  for (const [k, v] of Object.entries(PING_ICON)) icon(`ping_${k}`, v.d, v.color);
+  for (const [k, v] of Object.entries(EMOTE_ICON)) icon(`emote_${k}`, v.d, '#ffd46b');
+
+  const sheet: Sheet = new Map();
+  const SIZE = 2048;
+  items.sort((a, b) => b.cv.height - a.cv.height);
+  let page = -1;
+  let ctx!: Ctx;
+  let cv!: HTMLCanvasElement;
+  let x = SIZE;
+  let y = SIZE;
+  let row = 0;
+  const pages: { key: string; cv: HTMLCanvasElement; put: { i: Item; x: number; y: number }[] }[] = [];
+  for (const i of items) {
+    if (x + i.cv.width + 2 > SIZE) {
+      x = 1;
+      y += row + 2;
+      row = 0;
+    }
+    if (y + i.cv.height + 2 > SIZE) {
+      page++;
+      [cv, ctx] = canvas(SIZE, SIZE);
+      pages.push({ key: `sheet${page}`, cv, put: [] });
+      x = 1;
+      y = 1;
+      row = 0;
+    }
+    ctx.drawImage(i.cv, x, y);
+    pages[page].put.push({ i, x, y });
+    x += i.cv.width + 2;
+    row = Math.max(row, i.cv.height);
+  }
+  for (const p of pages) {
+    const tex = scene.textures.addCanvas(p.key, p.cv)!;
+    for (const { i, x: fx, y: fy } of p.put) {
+      tex.add(i.key, 0, fx, fy, i.cv.width, i.cv.height);
+      sheet.set(i.key, { page: p.key, key: i.key, ax: i.ax, ay: i.ay, scale: 1 / i.scale });
+    }
+  }
+  paintGround(lv).forEach((g, n) => scene.textures.addCanvas(`ground${n}`, g.cv));
+  scene.textures.addCanvas('noise', makeNoise());
+  return sheet;
+}

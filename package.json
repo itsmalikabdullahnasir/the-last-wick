@@ -1,0 +1,30 @@
+{
+  "name": "lantern-keepers",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.2",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "concurrently -n web,realtime \"pnpm --filter web dev\" \"pnpm --filter realtime dev\"",
+    "build": "pnpm --filter web build",
+    "lint": "eslint .",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "test": "pnpm -r --parallel test",
+    "e2e": "playwright test",
+    "sim": "pnpm --filter @lantern/shared sim"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-config-next": "^16.5.3",
+    "tsx": "^4.23.18",
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.79.0",
+    "vitest": "^4.1.12"
+  }
+}

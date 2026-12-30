@@ -1,0 +1,312 @@
+import type { Region } from '@lantern/shared';
+import { INK, blob, dots, ink, mix, poly, rgba, seeded, shape, trace, wash, type Ctx, type P, type Rnd } from './brush';
+import { PALETTES } from './palettes';
+
+type Draw = (ctx: Ctx, r: Rnd) => void;
+export interface PropDef { w: number; h: number; draw: Draw }
+const pick = <A,>(r: Rnd, a: A[]): A => a[Math.floor(r() * a.length)];
+
+/* All props are drawn with their base at (0,0). */
+
+export function tree(ctx: Ctx, r: Rnd, h = 150, tones = PALETTES.forest.wall): void {
+  const lean = (r() - 0.5) * 22;
+  shape(ctx, [[-11, 0], [-7, -h * 0.3], [-6 + lean * 0.5, -h * 0.55], [6 + lean * 0.5, -h * 0.55], [8, -h * 0.3], [13, 0], [2, 3]], '#8a5638', r, { line: 3, shade: '#3b2130', blooms: 3 });
+  ink(ctx, [[-2, -6], [1, -h * 0.25], [lean * 0.4, -h * 0.5]], 1.6, r, { a: 0.6 });
+  const n = 5;
+  const c = [...Array(n)].map((_, i) => ({ x: lean + Math.cos((i / n) * 6.28 + r()) * h * 0.2, y: -h * 0.68 + Math.sin((i / n) * 6.28) * h * 0.14, s: h * (0.2 + r() * 0.08) }));
+  c.sort((a, b) => a.y - b.y);
+  for (const b of c) {
+    const t = pick(r, tones);
+    shape(ctx, blob(b.x, b.y, b.s * 1.12, b.s, r, 0.17, 15), t, r, { line: 3, light: mix(t, '#ffe58a', 0.55), blooms: 5 });
+    for (let k = 0; k < 4; k++) {
+      const a = r() * 6.28;
+      const x = b.x + Math.cos(a) * b.s * 0.55;
+      const y = b.y + Math.sin(a) * b.s * 0.5;
+      ink(ctx, [[x - 6, y], [x, y - 5], [x + 6, y + 1]], 1.6, r, { a: 0.6 });
+    }
+  }
+  if (r() < 0.6) dots(ctx, lean, -h * 0.68, h * 0.26, 9, pick(r, ['#f2b233', '#e8604c', '#ffe58a']), r, 3.4);
+}
+function pine(ctx: Ctx, r: Rnd): void {
+  const h = 165;
+  shape(ctx, [[-6, 0], [-4, -40], [4, -40], [7, 0], [0, 3]], '#7b4a35', r, { line: 2.6 });
+  for (let i = 0; i < 4; i++) {
+    const y = -26 - i * 32;
+    const w = 50 - i * 10;
+    const t = pick(r, PALETTES.forest.wall);
+    shape(ctx, [[-w, y], [-w * 0.45, y - 22], [0, y - 48], [w * 0.45, y - 22], [w, y], [w * 0.4, y + 7], [0, y + 2], [-w * 0.4, y + 8]], t, r, { line: 2.8, light: mix(t, '#f5e08a', 0.5) });
+  }
+  void h;
+}
+function mushroom(ctx: Ctx, r: Rnd, s = 1): void {
+  shape(ctx, [[-6 * s, 0], [-4 * s, -20 * s], [4 * s, -20 * s], [7 * s, 0], [0, 3 * s]], '#f3e3c3', r, { line: 2 });
+  shape(ctx, [[-22 * s, -18 * s], [-17 * s, -34 * s], [0, -42 * s], [17 * s, -34 * s], [22 * s, -18 * s], [0, -14 * s]], pick(r, ['#d9432f', '#e8792f', '#c93a56']), r, { line: 2.6 });
+  dots(ctx, 0, -29 * s, 13 * s, 6, '#fff6de', r, 3 * s);
+}
+function fern(ctx: Ctx, r: Rnd): void {
+  for (let i = 0; i < 7; i++) {
+    const a = -Math.PI / 2 + (i - 3) * 0.36 + (r() - 0.5) * 0.15;
+    const l = 30 + r() * 16;
+    const col = pick(r, ['#3f8f4c', '#6bab46', '#1f7a5e']);
+    const tip: P = [Math.cos(a) * l, Math.sin(a) * l + Math.abs(i - 3) * 3];
+    ink(ctx, [[0, 0], [tip[0] * 0.5, tip[1] * 0.62], tip], 7, r, { color: col });
+    ink(ctx, [[0, 0], [tip[0] * 0.5, tip[1] * 0.62], tip], 1.4, r, { a: 0.75 });
+  }
+}
+function flowers(ctx: Ctx, r: Rnd, cols = ['#e8556a', '#f2b233', '#fff2d8']): void {
+  for (let i = 0; i < 4; i++) {
+    const x = (r() - 0.5) * 40;
+    const y = -10 - r() * 18;
+    ink(ctx, [[x * 0.6, 0], [x, y]], 1.8, r, { color: '#2c6b45' });
+    const c = pick(r, cols);
+    for (let k = 0; k < 5; k++) wash(ctx, blob(x + Math.cos(k * 1.257) * 4, y + Math.sin(k * 1.257) * 4, 3.6, 3.6, r, 0.05, 8), c, r, { blooms: 0 });
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(x, y, 1.6, 0, 6.28);
+    ctx.fill();
+  }
+}
+function stump(ctx: Ctx, r: Rnd): void {
+  shape(ctx, [[-24, 0], [-19, -24], [19, -24], [26, 0], [0, 6]], '#8a5638', r, { line: 2.8 });
+  shape(ctx, blob(0, -25, 20, 8, r, 0.04, 14), '#e6c08a', r, { line: 2.2 });
+  ink(ctx, blob(0, -25, 11, 4, r, 0.05, 10), 1.2, r, { closed: true, a: 0.6 });
+}
+
+function book(ctx: Ctx, r: Rnd, x: number, y: number, w: number, h: number, c: string): void {
+  shape(ctx, poly([[x, y], [x + w, y + (r() - 0.5) * 3], [x + w, y + h], [x, y + h]], r), c, r, { line: 2, blooms: 2 });
+  ink(ctx, [[x + 4, y + h * 0.3], [x + w - 4, y + h * 0.3]], 1.4, r, { color: '#f3dfae', a: 0.9 });
+}
+const BOOKS = ['#b8452f', '#27808c', '#d9983a', '#7d3b2d', '#e9ddb8', '#3b5f8f', '#5f8d55'];
+function bookPile(ctx: Ctx, r: Rnd, n = 6): void {
+  let y = 0;
+  for (let i = 0; i < n; i++) {
+    const w = 62 - i * 3 + r() * 12;
+    const h = 12 + r() * 7;
+    y -= h;
+    book(ctx, r, -w / 2 + (r() - 0.5) * 10, y, w, h, pick(r, BOOKS));
+  }
+}
+function shelf(ctx: Ctx, r: Rnd): void {
+  const w = 104;
+  const h = 158;
+  shape(ctx, poly([[-w / 2, 0], [-w / 2 + 3, -h], [w / 2 - 3, -h - 6], [w / 2, 0]], r, 3), '#8b4f31', r, { line: 3.4, shade: '#3a1f28', blooms: 5 });
+  for (let s = 0; s < 4; s++) {
+    const y = -12 - s * 36;
+    ctx.fillStyle = rgba('#2a1622', 0.85);
+    ctx.fillRect(-w / 2 + 9, y - 28, w - 18, 27);
+    let x = -w / 2 + 10;
+    while (x < w / 2 - 16) {
+      const bw = 6 + r() * 7;
+      const bh = 17 + r() * 9;
+      if (r() < 0.86) {
+        const c = pick(r, BOOKS);
+        shape(ctx, poly([[x, y], [x + 1, y - bh], [x + bw, y - bh], [x + bw, y]], r, 1), c, r, { line: 1.3, blooms: 0 });
+      }
+      x += bw + 0.8;
+    }
+    ink(ctx, [[-w / 2 + 6, y + 1], [w / 2 - 6, y]], 3, r);
+  }
+  if (r() < 0.6) coral(ctx, r, w / 2 - 14, -h, 0.7);
+}
+function coral(ctx: Ctx, r: Rnd, x = 0, y = 0, k = 1): void {
+  const c = pick(r, ['#e8604c', '#f08a6b', '#e9b949', '#2aa7a0']);
+  const grow = (x0: number, y0: number, a: number, l: number, w: number) => {
+    const x1 = x0 + Math.cos(a) * l;
+    const y1 = y0 + Math.sin(a) * l;
+    ink(ctx, [[x0, y0], [(x0 + x1) / 2 + r() * 3, (y0 + y1) / 2], [x1, y1]], w + 2.6, r, { taper: false });
+    ink(ctx, [[x0, y0], [(x0 + x1) / 2, (y0 + y1) / 2], [x1, y1]], w, r, { color: c, taper: false });
+    if (l > 9) for (const d of [-0.5, 0.45]) grow(x1, y1, a + d + (r() - 0.5) * 0.3, l * 0.68, w * 0.72);
+  };
+  grow(x, y, -Math.PI / 2, 20 * k, 8 * k);
+}
+function column(ctx: Ctx, r: Rnd): void {
+  const h = 90 + r() * 60;
+  shape(ctx, poly([[-19, 0], [-16, -h], [15, -h - 7], [19, 0]], r, 2), '#efe0bd', r, { line: 3, shade: '#8a7a68', blooms: 5 });
+  for (const x of [-8, 0, 8]) ink(ctx, [[x, -8], [x * 0.95, -h + 8]], 1.5, r, { a: 0.5 });
+  shape(ctx, poly([[-26, 0], [-24, -11], [24, -11], [26, 0]], r, 1.5), '#e0c995', r, { line: 2.6 });
+  wash(ctx, blob(-6, -14, 16, 7, r, 0.2, 12), '#3f8f6a', r, { a: 0.7 });
+}
+function pages(ctx: Ctx, r: Rnd): void {
+  for (let i = 0; i < 3; i++) {
+    const x = (r() - 0.5) * 42;
+    const y = -4 - r() * 14;
+    shape(ctx, poly([[x - 11, y - 5], [x + 9, y - 9], [x + 12, y + 4], [x - 8, y + 8]], r, 2), '#fbf0d2', r, { line: 1.6 });
+    for (const k of [-2, 1]) ink(ctx, [[x - 6, y + k], [x + 6, y + k - 2]], 0.9, r, { a: 0.6 });
+  }
+}
+function lampPost(ctx: Ctx, r: Rnd): void {
+  ink(ctx, [[0, 0], [2, -46], [-2, -82]], 5, r, { taper: false });
+  shape(ctx, blob(-2, -92, 11, 13, r, 0.05, 12), '#e9b949', r, { line: 2.4 });
+  shape(ctx, blob(0, -1, 14, 5, r, 0.05, 12), '#8b6b3a', r, { line: 2 });
+}
+
+function crystal(ctx: Ctx, r: Rnd, big = 1): void {
+  const n = 3 + Math.floor(r() * 2);
+  const parts = [...Array(n)].map((_, i) => ({ x: (i - (n - 1) / 2) * 24 * big + (r() - 0.5) * 8, h: (70 + r() * 75) * big, w: (15 + r() * 9) * big, l: (i - (n - 1) / 2) * 13 * big }));
+  parts.sort((a, b) => b.h - a.h);
+  for (const p of parts) {
+    const c = pick(r, PALETTES.mountain.wall);
+    const pts: P[] = [[p.x - p.w, 0], [p.x - p.w * 0.85 + p.l, -p.h * 0.76], [p.x + p.l * 1.4, -p.h], [p.x + p.w * 0.85 + p.l, -p.h * 0.7], [p.x + p.w, 0]];
+    shape(ctx, poly(pts, r, 1.5), c, r, { line: 3, light: mix(c, '#ffffff', 0.72), shade: mix(c, '#1d3c70', 0.6), blooms: 5 });
+    ink(ctx, [[p.x + p.l * 1.4, -p.h + 3], [p.x + p.w * 0.1 + p.l, -p.h * 0.6], [p.x + p.w * 0.2, -3]], 1.7, r, { a: 0.7 });
+    ctx.save();
+    trace(ctx, poly(pts, r, 0));
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,.4)';
+    ctx.beginPath();
+    ctx.moveTo(p.x - p.w * 0.7, 0);
+    ctx.lineTo(p.x - p.w * 0.5 + p.l, -p.h * 0.72);
+    ctx.lineTo(p.x - p.w * 0.12 + p.l, -p.h * 0.72);
+    ctx.lineTo(p.x - p.w * 0.35, 0);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+function snowRock(ctx: Ctx, r: Rnd): void {
+  shape(ctx, [[-32, 0], [-28, -24], [-8, -39], [15, -34], [31, -14], [33, 0], [0, 6]], '#8fa3b8', r, { line: 3, shade: '#3c4c70' });
+  shape(ctx, [[-27, -23], [-8, -40], [15, -35], [28, -17], [12, -21], [0, -15], [-13, -22]], '#fdfdf8', r, { line: 2, shade: '#b9d8e6' });
+}
+function iceFlower(ctx: Ctx, r: Rnd): void {
+  const c = pick(r, ['#e8556a', '#f7c65b', '#5fa9c9']);
+  ink(ctx, [[0, 0], [2, -14], [0, -25]], 2.2, r, { color: '#3d7ea8' });
+  for (let k = 0; k < 6; k++) {
+    const a = k * 1.047;
+    shape(ctx, [[0, -26], [Math.cos(a - 0.3) * 9, -26 + Math.sin(a - 0.3) * 7], [Math.cos(a) * 15, -26 + Math.sin(a) * 12], [Math.cos(a + 0.3) * 9, -26 + Math.sin(a + 0.3) * 7]], c, r, { line: 1.2, blooms: 0 });
+  }
+}
+function cairn(ctx: Ctx, r: Rnd): void {
+  let y = 0;
+  for (const [w, h] of [[26, 11], [20, 9], [14, 8], [8, 6]]) {
+    shape(ctx, blob((r() - 0.5) * 5, y - h, w, h, r, 0.07, 12), pick(r, ['#c9cfd6', '#e9d5c6', '#9fb4c4']), r, { line: 2.3 });
+    y -= h * 1.75;
+  }
+  ink(ctx, [[0, y], [12, y - 16], [30, y - 12]], 1.8, r);
+  for (let i = 0; i < 3; i++) shape(ctx, poly([[8 + i * 8, y - 14], [14 + i * 8, y - 14], [11 + i * 8, y - 4]], r, 1), ['#e8556a', '#f7c65b', '#5fa9c9'][i], r, { line: 1.1, blooms: 0 });
+}
+
+/** Tall things that make up the walls, and small things that dress the floor. */
+export const WALL_PROPS: Record<Region, PropDef[]> = {
+  forest: [
+    { w: 150, h: 180, draw: (c, r) => tree(c, r) }, { w: 150, h: 180, draw: (c, r) => tree(c, r, 128) }, { w: 130, h: 190, draw: pine },
+    { w: 160, h: 190, draw: (c, r) => tree(c, r, 160, ['#2c8a5a', '#8fae3f', '#c9a13a']) },
+  ],
+  library: [
+    { w: 130, h: 190, draw: shelf }, { w: 130, h: 190, draw: shelf }, { w: 110, h: 150, draw: (c, r) => bookPile(c, r, 8) }, { w: 90, h: 180, draw: column },
+  ],
+  mountain: [
+    { w: 170, h: 180, draw: (c, r) => crystal(c, r) }, { w: 170, h: 180, draw: (c, r) => crystal(c, r) }, { w: 110, h: 80, draw: snowRock }, { w: 130, h: 140, draw: (c, r) => crystal(c, r, 0.7) },
+  ],
+};
+export const FLOOR_PROPS: Record<Region, PropDef[]> = {
+  forest: [{ w: 70, h: 60, draw: (c, r) => mushroom(c, r, 0.8) }, { w: 100, h: 70, draw: fern }, { w: 70, h: 50, draw: flowers }, { w: 70, h: 50, draw: stump }, { w: 50, h: 40, draw: (c, r) => mushroom(c, r, 0.5) }],
+  library: [{ w: 80, h: 50, draw: pages }, { w: 90, h: 70, draw: (c, r) => coral(c, r, 0, 0, 0.9) }, { w: 100, h: 70, draw: (c, r) => bookPile(c, r, 3) }, { w: 50, h: 120, draw: lampPost }],
+  mountain: [{ w: 60, h: 60, draw: iceFlower }, { w: 90, h: 80, draw: cairn }, { w: 90, h: 90, draw: (c, r) => crystal(c, r, 0.36) }, { w: 90, h: 60, draw: snowRock }],
+};
+
+/* ---------- things that matter ---------- */
+
+export function drawFlask(ctx: Ctx, r: Rnd): void {
+  shape(ctx, [[-5, -20], [-6, -13], [-12, -5], [-9, 2], [0, 4], [9, 2], [12, -5], [6, -13], [5, -20]], '#f7a92c', r, { line: 2.4, light: '#fff0a8', shade: '#c4461c' });
+  shape(ctx, poly([[-6, -26], [6, -26], [5, -19], [-5, -19]], r, 0.8), '#7a4a2a', r, { line: 1.8, blooms: 0 });
+  ctx.fillStyle = 'rgba(255,255,255,.75)';
+  ctx.beginPath();
+  ctx.ellipse(-4, -6, 2, 4, 0.4, 0, 6.28);
+  ctx.fill();
+}
+export function drawPlank(ctx: Ctx, r: Rnd): void {
+  shape(ctx, poly([[-25, -9], [24, -15], [26, -5], [-23, 2]], r, 1.5), '#c98a4b', r, { line: 2.4, shade: '#6e3d25' });
+  ink(ctx, [[-17, -5], [4, -8], [19, -9]], 1.2, r, { a: 0.6 });
+  for (const x of [-18, 18]) dots(ctx, x, -6, 1, 1, INK, r, 3);
+}
+export function drawShard(ctx: Ctx, r: Rnd): void {
+  shape(ctx, poly([[-13, -3], [-9, -21], [4, -27], [14, -12], [7, 2]], r, 1.2), '#e9ddb8', r, { line: 2.4, shade: '#877a62' });
+  ink(ctx, [[-5, -9], [0, -18], [5, -9], [-4, -13], [6, -14]], 2.2, r, { color: '#d9432f' });
+}
+export function drawMemory(ctx: Ctx, r: Rnd): void {
+  for (let k = 0; k < 6; k++) {
+    const a = k * 1.047 - 0.5;
+    shape(ctx, [[0, -14], [Math.cos(a - 0.45) * 11, -14 + Math.sin(a - 0.45) * 9], [Math.cos(a) * 19, -14 + Math.sin(a) * 15], [Math.cos(a + 0.45) * 11, -14 + Math.sin(a + 0.45) * 9]], k % 2 ? '#ff9db0' : '#ffd77a', r, { line: 1.7, blooms: 1 });
+  }
+  shape(ctx, blob(0, -14, 5, 4, r, 0.05, 10), '#fff8dc', r, { line: 1.4, blooms: 0 });
+}
+export function drawHeavy(ctx: Ctx, r: Rnd, region: Region): void {
+  if (region === 'forest') {
+    shape(ctx, blob(0, -14, 36, 30, r, 0.06, 18), '#c97b3c', r, { line: 3.6, shade: '#5f2f24', blooms: 6 });
+    shape(ctx, [[-30, -28], [-16, -48], [6, -51], [25, -40], [31, -26], [0, -20]], '#7a4a2a', r, { line: 3 });
+    ink(ctx, [[3, -50], [6, -60], [13, -64]], 5, r);
+  } else if (region === 'library') {
+    shape(ctx, poly([[-38, 12], [-36, -26], [34, -32], [38, 8]], r, 3), '#b8452f', r, { line: 3.6, shade: '#4f1a22', blooms: 6 });
+    shape(ctx, poly([[-36, -26], [-28, -40], [40, -45], [34, -32]], r, 2), '#fbf0d2', r, { line: 2.6 });
+    ink(ctx, blob(0, -9, 14, 11, r, 0.05, 12), 2.6, r, { closed: true, color: '#f3c65a' });
+  } else crystal(ctx, r, 0.58);
+  for (const s of [-1, 1]) ink(ctx, [[s * 33, -20], [s * 47, -12], [s * 33, -3]], 4.4, r, { color: '#f0dba2' });
+}
+export function drawPlate(ctx: Ctx, r: Rnd): void {
+  shape(ctx, blob(0, 0, 42, 27, r, 0.04, 20), '#e4d3a6', r, { line: 3.2, shade: '#8b7a58', blooms: 6 });
+  ink(ctx, blob(0, 0, 31, 19, r, 0.03, 18), 2, r, { closed: true });
+  // A footprint, so it reads without words.
+  shape(ctx, blob(-7, 1, 6, 9, r, 0.05, 10), '#d9432f', r, { line: 0, blooms: 0 });
+  shape(ctx, blob(8, -2, 6, 9, r, 0.05, 10), '#d9432f', r, { line: 0, blooms: 0 });
+}
+export function drawCrank(ctx: Ctx, r: Rnd): void {
+  shape(ctx, poly([[-7, 4], [-6, -48], [7, -50], [8, 4]], r, 1.5), '#9b6238', r, { line: 3 });
+  shape(ctx, blob(0, -36, 19, 19, r, 0.03, 16), '#e6c08a', r, { line: 3 });
+  for (let k = 0; k < 4; k++) ink(ctx, [[0, -36], [Math.cos(k * 1.57 + 0.5) * 24, -36 + Math.sin(k * 1.57 + 0.5) * 24]], 4, r, { taper: false });
+}
+export function drawMirror(ctx: Ctx, r: Rnd): void {
+  shape(ctx, poly([[-16, 6], [-11, -6], [11, -6], [16, 6]], r, 1), '#9b6238', r, { line: 2.8 });
+  ink(ctx, [[0, -4], [0, -20]], 6, r, { taper: false });
+  shape(ctx, blob(0, -44, 23, 27, r, 0.02, 20), '#c9eef2', r, { line: 5, light: '#ffffff', shade: '#4f94ad', blooms: 4 });
+  ink(ctx, [[-10, -52], [2, -62]], 3, r, { color: '#ffffff' });
+  ink(ctx, [[-10, -40], [8, -58]], 3, r, { color: '#ffffff' });
+}
+export function drawSeal(ctx: Ctx, r: Rnd): void {
+  shape(ctx, blob(0, 0, 24, 24, r, 0.05, 16), '#f2d98a', r, { line: 3.4, shade: '#a8762a' });
+  for (let k = 0; k < 8; k++) ink(ctx, [[Math.cos(k * 0.785) * 9, Math.sin(k * 0.785) * 9], [Math.cos(k * 0.785) * 19, Math.sin(k * 0.785) * 19]], 2.6, r);
+  shape(ctx, blob(0, 0, 7, 7, r, 0.04, 10), '#fff8dc', r, { line: 2, blooms: 0 });
+}
+export function drawBell(ctx: Ctx, r: Rnd): void {
+  for (const s of [-1, 1]) ink(ctx, [[s * 30, 4], [s * 26, -72]], 6, r, { taper: false });
+  ink(ctx, [[-34, -72], [0, -78], [34, -72]], 7, r, { taper: false });
+  shape(ctx, [[-6, -72], [-15, -56], [-18, -32], [-26, -21], [0, -16], [26, -21], [18, -32], [15, -56], [6, -72]], '#e9b949', r, { line: 3.2, light: '#fff1b8', shade: '#8a5a1c' });
+  shape(ctx, blob(0, -15, 6, 6, r, 0.05, 10), '#8a5a1c', r, { line: 2, blooms: 0 });
+}
+export function drawSocket(ctx: Ctx, r: Rnd): void {
+  shape(ctx, blob(0, 0, 48, 32, r, 0.05, 20), '#cdbb8c', r, { line: 3, shade: '#5d5140' });
+  shape(ctx, blob(0, 2, 34, 21, r, 0.05, 18), '#4a3d42', r, { line: 2.4 });
+}
+export function drawBeacon(ctx: Ctx, r: Rnd): void {
+  shape(ctx, [[-62, 8], [-50, -14], [50, -14], [64, 8], [0, 20]], '#d9cba6', r, { line: 4, shade: '#6e6252', blooms: 6 });
+  shape(ctx, poly([[-31, -10], [-23, -104], [23, -106], [32, -10]], r, 3), '#efe3c4', r, { line: 4, shade: '#8a7c70', blooms: 7 });
+  for (let k = 0; k < 4; k++) ink(ctx, [[-28 + k * 1.5, -30 - k * 20], [0, -26 - k * 20], [28 - k * 1.5, -31 - k * 20]], 1.8, r, { a: 0.6 });
+  shape(ctx, [[-40, -102], [-46, -124], [-28, -114], [0, -110], [28, -114], [46, -126], [40, -102], [0, -95]], '#b0793a', r, { line: 4, shade: '#54301f' });
+  for (const s of [-1, 1]) ink(ctx, [[s * 38, -106], [s * 44, -136], [s * 26, -160]], 5.5, r);
+}
+export function drawBramble(ctx: Ctx, r: Rnd): void {
+  for (let i = 0; i < 6; i++) {
+    const a = r() * 6.28;
+    const p: P[] = [[Math.cos(a) * 30, Math.sin(a) * 24], [(r() - 0.5) * 24, -16 - r() * 14], [-Math.cos(a) * 30, -Math.sin(a) * 20]];
+    ink(ctx, p, 7, r, { color: '#20131f' });
+    for (let k = 0; k < 4; k++) {
+      const t = 0.2 + k * 0.2;
+      const x = p[0][0] * (1 - t) + p[2][0] * t;
+      const y = p[0][1] * (1 - t) + p[2][1] * t - 12 * Math.sin(t * 3.14);
+      ink(ctx, [[x, y], [x + (r() - 0.5) * 18, y - 11]], 3.4, r, { color: '#20131f' });
+    }
+  }
+  dots(ctx, 0, -8, 22, 5, '#d9432f', r, 3.4);
+}
+
+/** Renders any prop into its own canvas, with the base point at (ax, ay). */
+export function paintProp(d: PropDef, seed: number, scale: number): { cv: HTMLCanvasElement; ax: number; ay: number } {
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil((d.w + 24) * scale);
+  cv.height = Math.ceil((d.h + 34) * scale);
+  const ctx = cv.getContext('2d')!;
+  const ax = cv.width / 2;
+  const ay = cv.height - 20 * scale;
+  ctx.translate(ax, ay);
+  ctx.scale(scale, scale);
+  d.draw(ctx, seeded(seed));
+  return { cv, ax: ax / cv.width, ay: ay / cv.height };
+}

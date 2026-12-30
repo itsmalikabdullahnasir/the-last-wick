@@ -1,0 +1,67 @@
+'use client';
+import { useEffect, useMemo, useState } from 'react';
+import { SKINS, type Region, type Role } from '@lantern/shared';
+import { PALETTES, ROLE } from '@/art/palettes';
+import { beaconVista } from '@/art/vistas';
+import type { Over } from '@/game/room';
+import { guest } from '@/lib/api';
+import { InkBackdrop } from './InkBackdrop';
+import { InkButton, InkLink, InkTitle, RoleMark, Sheet } from './Ink';
+
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+
+/** One kind sentence about what each keeper did best. */
+function deed(role: Role, st: Over['players'][number]['stats']): string {
+  const best = Object.entries({ revives: st.revives * 3, catches: st.catches * 1.6, fuel: st.fuel, banished: st.banished * 1.4, memories: st.memories * 2.2 }).sort((a, b) => b[1] - a[1])[0];
+  if (!best || best[1] === 0) return 'Stayed close to the light';
+  const n = Math.round(st[best[0] as keyof typeof st]);
+  const s = n === 1 ? '' : 's';
+  return { revives: `Brought ${n} friend${s} back`, catches: `Caught the lantern ${n} time${s}`, fuel: `Fed the flame ${n} time${s}`, banished: `Drove off ${n} shadow${s}`, memories: `Found ${n} ${n === 1 ? 'memory' : 'memories'}` }[best[0]]!;
+}
+
+export function Results({ over, you, onAgain, onLeave, practice = false }: { over: Over; you: number; onAgain: () => void; onLeave: () => void; practice?: boolean }) {
+  const { result: r, players } = over;
+  const region = r.region as Region;
+  const [fresh, setFresh] = useState<string[]>([]);
+  useEffect(() => {
+    if (over.save !== 'saved') return;
+    let on = true;
+    void (async () => {
+      const before = (await guest().catch(() => null))?.skins ?? [];
+      const after = (await guest(true).catch(() => null))?.skins ?? before;
+      if (on) setFresh(after.filter((s) => !before.includes(s)));
+    })();
+    return () => {
+      on = false;
+    };
+  }, [over]);
+  const folk = useMemo(() => players.map((p) => ({ role: p.role })), [players]);
+  const why = over.why === 'dark' ? 'The lantern went out. Feed it before it drops low, and set it down only when you must.' : 'Every keeper faded. Stay within a few steps of the light, or tie a thread between you.';
+  return (
+    <>
+      <InkBackdrop sceneKey={region + players.length} paint={(w, h, d) => beaconVista(w, h, d, region, folk)} bloom={r.won ? 1 : 0} lights={(m, t) => (r.won && m.beacon ? [{ x: m.beacon[0], y: m.beacon[1], r: 300 + Math.sin(t * 3) * 10, s: 1 }] : [])} options={{ lift: 0.12 }} />
+      <main className="screen results" data-won={r.won}>
+        <div>
+          <InkTitle>{r.won ? 'The beacon burns' : 'The light went out'}</InkTitle>
+          <p className="tag">{r.won ? `${PALETTES[region].name} remembers its colours.` : why}</p>
+        </div>
+        <Sheet seed={r.won ? 5 : 9} className="tally">
+          <dl>
+            <div><dt>Time</dt><dd>{clock(r.seconds)}</dd></div>
+            <div><dt>Ways opened</dt><dd>{r.solved} of 7</dd></div>
+            <div><dt>Memories</dt><dd>{r.memories} of 7</dd></div>
+            <div><dt>Score</dt><dd>{r.score.toLocaleString('en')}</dd></div>
+          </dl>
+          <ul>
+            {players.map((p) => (
+              <li key={p.id}><RoleMark role={p.role} size={24} /><b>{p.name}{p.id === you ? ' (you)' : ''}</b><span>{ROLE[p.role].name}</span><i>{deed(p.role, p.stats)}</i></li>
+            ))}
+          </ul>
+          {fresh.map((id) => <p className="unlock" key={id}>New lantern glass: <b>{SKINS.find((s) => s.id === id)?.name}</b></p>)}
+          <p className="saved">{practice ? 'Practice runs are not written in the ledger.' : over.save === 'saved' ? 'Written in the ledger.' : over.save === 'failed' ? 'The ledger could not be reached, so this run was not saved.' : 'Runs with fewer than two keepers at the end are not written in the ledger.'}</p>
+        </Sheet>
+        <div className="stack"><InkButton size="l" tone="ember" onClick={onAgain}>{practice ? 'Practise again' : 'Back to the fire'}</InkButton><InkLink href="/ledger">See the ledger</InkLink><InkLink onClick={onLeave}>Leave</InkLink></div>
+      </main>
+    </>
+  );
+}

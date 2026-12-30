@@ -1,0 +1,157 @@
+/** Tunable game rules. Everything here is shared by the server, the client's prediction and the tests. */
+export const PROTOCOL_VERSION = 1;
+
+export const TILE = 48;
+export const ROWS = 26;
+export const TICK_RATE = 20;
+export const DT = 1 / TICK_RATE;
+export const MAX_PLAYERS = 4;
+export const MIN_PLAYERS = 2;
+export const RECONNECT_SECONDS = 60;
+
+export const PLAYER_HALF = 14;
+export const PLAYER_SPEED = 176;
+export const HOLDER_SPEED = 0.74;
+export const WISP_SPEED = 1.35;
+
+/** Seconds a keeper lasts outside the light before becoming a wisp. */
+export const FADE_SECONDS = 8;
+export const MOTH_FADE_SECONDS = 14;
+export const RECOVER_SECONDS = 2;
+export const REVIVE_SECONDS = 2.5;
+
+export const FUEL_MAX = 100;
+/** Seconds a full lantern lasts at the 2-player burn rate. */
+export const FUEL_SECONDS = 185;
+export const FLASK_FUEL = 28;
+export const LIGHT_MIN = 125;
+export const LIGHT_MAX = 300;
+export const BEAM_LENGTH = 480;
+export const BEAM_HALF_ANGLE = 0.24;
+export const BEAM_BURN = 1.7;
+export const BEAM_AMBIENT = 0.62;
+
+export const THROW_RANGE = 430;
+export const THROW_SPEED = 640;
+export const PASS_RANGE = 95;
+export const PICKUP_RANGE = 34;
+export const REACH = 74;
+export const HOLDER_IDLE_SECONDS = 25;
+export const LAMP_RADIUS = 125;
+
+export const THREAD_RANGE = 340;
+export const THREAD_BREAK = 460;
+export const THREAD_SECONDS = 12;
+export const WARD_RADIUS = 250;
+export const SHIELD_SECONDS = 5;
+export const REVEAL_RADIUS = 540;
+export const REVEAL_SECONDS = 10;
+export const EMBER_THROW_RANGE = 400;
+
+export const ROLES = ['ember', 'weaver', 'warden', 'moth'] as const;
+export type Role = (typeof ROLES)[number];
+
+export const REGIONS = ['forest', 'library', 'mountain'] as const;
+export type Region = (typeof REGIONS)[number];
+
+export const ABILITY_COOLDOWN: Record<Role, number> = { ember: 1.2, weaver: 14, warden: 9, moth: 12 };
+
+export const EMOTES = ['cheer', 'thanks', 'sorry', 'laugh'] as const;
+export type Emote = (typeof EMOTES)[number];
+export const PINGS = ['here', 'danger', 'fuel', 'help', 'throw', 'wait'] as const;
+export type PingKind = (typeof PINGS)[number];
+
+export const BTN = { ACT: 1, ABILITY: 2, BEAM: 4, THROW: 8, DROP: 16 } as const;
+export const BTN_MASK = 31;
+
+export interface Tuning {
+  burn: number;
+  shadowCap: number;
+  spawnEvery: number;
+  flasksPerSection: number;
+  planks: number;
+  /** Rune shards that wake plates and mirrors. */
+  shards: number;
+  plates: number;
+}
+
+/** Difficulty follows the number of keepers, so two players never face a four-player night. */
+export function tuningFor(n: number): Tuning {
+  if (n <= 2) return { burn: 1, shadowCap: 2, spawnEvery: 15, flasksPerSection: 3, planks: 2, shards: 2, plates: 2 };
+  if (n === 3) return { burn: 1.12, shadowCap: 4, spawnEvery: 12, flasksPerSection: 3, planks: 3, shards: 2, plates: 2 };
+  return { burn: 1.25, shadowCap: 5, spawnEvery: 9.5, flasksPerSection: 4, planks: 4, shards: 3, plates: 3 };
+}
+
+/** When a role is missing its duty is softened, so any 2 or 3 roles can finish a run. */
+export interface Echoes {
+  flaskBonus: number;
+  crankBoost: number;
+  fearBonus: number;
+  glimmer: boolean;
+}
+export function echoesFor(roles: readonly Role[]): Echoes {
+  const has = (r: Role) => roles.includes(r);
+  return {
+    flaskBonus: has('ember') ? 0 : 8,
+    crankBoost: has('weaver') ? 1 : 1.5,
+    fearBonus: has('warden') ? 1 : 1.25,
+    glimmer: !has('moth'),
+  };
+}
+export function flaskCapacity(role: Role, n: number): number {
+  if (role === 'ember') return n <= 2 ? 4 : 3;
+  return n <= 2 ? 2 : 1;
+}
+
+export function lightRadius(fuel: number): number {
+  if (fuel <= 0) return 0;
+  return LIGHT_MIN + (LIGHT_MAX - LIGHT_MIN) * Math.sqrt(Math.min(1, fuel / FUEL_MAX));
+}
+
+export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+export const dist = (ax: number, ay: number, bx: number, by: number) => Math.hypot(ax - bx, ay - by);
+export function angleDiff(a: number, b: number): number {
+  let d = (a - b) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+/** mulberry32 as a pure step, so the random state can live inside the saved game state. */
+export function rngNext(state: number): [number, number] {
+  const s = (state + 0x6d2b79f5) | 0;
+  let t = Math.imul(s ^ (s >>> 15), 1 | s);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return [((t ^ (t >>> 14)) >>> 0) / 4294967296, s];
+}
+export function makeRng(seed: number): () => number {
+  let s = seed | 0;
+  return () => {
+    const [v, n] = rngNext(s);
+    s = n;
+    return v;
+  };
+}
+
+/** Drowned Library: 0 = low water, 1 = high water. */
+export function tideAt(region: Region, t: number): number {
+  if (region !== 'library') return 0;
+  const p = (t % 40) / 40;
+  if (p < 0.45) return 0;
+  if (p < 0.55) return (p - 0.45) * 10;
+  if (p < 0.9) return 1;
+  return (1 - p) * 10;
+}
+
+/** Glass Mountain: strength 0..1 and direction of the current gust. */
+export function gustAt(region: Region, seed: number, t: number): { s: number; a: number } {
+  if (region !== 'mountain') return { s: 0, a: 0 };
+  const period = 17;
+  const k = Math.floor(t / period);
+  const p = t - k * period;
+  const [r] = rngNext(seed + k * 7919);
+  const a = r * Math.PI * 2;
+  if (k === 0 || p < 10) return { s: 0, a };
+  const q = (p - 10) / 7;
+  return { s: Math.sin(Math.min(1, q) * Math.PI), a };
+}
