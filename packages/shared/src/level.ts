@@ -1,6 +1,7 @@
 import { ROWS, TILE, clamp, makeRng, tuningFor, type Region } from './constants';
+import { OMENS, omenOf, type Omen } from './story';
 
-export const T = { WALL: 0, FLOOR: 1, CHASM: 2, GATE: 3, STONES: 4, BRIDGE: 5, BRAMBLE: 6, SHALLOW: 7, ICE: 8 } as const;
+export const T = { WALL: 0, FLOOR: 1, CHASM: 2, GATE: 3, STONES: 4, BRIDGE: 5, BRAMBLE: 6, SHALLOW: 7, ICE: 8, /** Solid, but drawn as open ground: the foot of the beacon. */ BLOCK: 9 } as const;
 
 export type ObstacleKind = 'plates' | 'bridge' | 'relay' | 'heavy' | 'mirrors';
 export interface Pt { x: number; y: number }
@@ -39,6 +40,9 @@ export interface Level {
   arena: { x: number; y: number; r: number };
   boss: BossKind;
   bossStations: Pt[];
+  /** Puddles with something in them. */
+  traps: Pt[];
+  omen: Omen;
   tutorial: boolean;
 }
 
@@ -278,10 +282,36 @@ function build(region: Region, seed: number, layoutSeed: number, n: number, kind
     const r = Math.floor(p.y / TILE);
     for (let y = r - 1; y <= r + 1; y++) for (let x = c - 1; x <= c + 1; x++) set(x, y, T.FLOOR);
   }
+  footing(tiles, w, beacon);
+
+  // Puddles lie in open dark ground, well clear of anything the keepers must stand on.
+  const omen = omenOf(seed);
+  const keep: Pt[] = [start, ...obstacles.flatMap((o) => [o.near, o.far, ...o.stations, ...o.seals, ...(o.heavy ? [o.heavy] : [])])];
+  const traps: Pt[] = [];
+  kinds.forEach((_, s) => {
+    let want = Math.round((s === 0 ? 1 : 2.4) * omen.traps);
+    for (let k = 0; k < 160 && want > 0; k++) {
+      const c = s * SECTION_W + ri(3, SECTION_W - 9);
+      const r = ri(3, h - 4);
+      const p = at(c, r);
+      const t = tiles[r * w + c];
+      if ((t !== T.FLOOR && t !== T.SHALLOW) || keep.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 130)) continue;
+      if (traps.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 190) || pickups.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 44)) continue;
+      traps.push(p);
+      want--;
+    }
+  });
   return {
     region, seed, n, w, h, tiles, owner, obstacles, pickups, start, beacon,
-    arena: { ...at(ax, ay), r: 9.6 * TILE }, boss, bossStations, tutorial: false,
+    arena: { ...at(ax, ay), r: 9.6 * TILE }, boss, bossStations, traps, omen, tutorial: false,
   };
+}
+
+/** Nobody can stand inside the beacon, or hide behind it by accident. */
+function footing(tiles: Uint8Array, w: number, b: Pt): void {
+  const c = Math.floor(b.x / TILE);
+  const r = Math.floor(b.y / TILE);
+  for (let x = c - 1; x <= c + 1; x++) tiles[r * w + x] = T.BLOCK;
 }
 
 /** Every item and station must be reachable once obstacles are solved. */
@@ -333,11 +363,12 @@ export function tutorialLevel(): Level {
   blob(25, gr, 4.2);
   blob(31, gr, 4.6);
   fill(22, 40, gr - 1, gr + 1, T.FLOOR);
+  footing(tiles, w, at(33, gr));
   const base = { seals: [], sealAngle: 0, heavy: null, planks: 0 };
   return {
     region: 'forest', seed: 7, n: 2, w, h, tiles, owner,
     obstacles: [{ i: 0, kind: 'relay', x: 19.5 * TILE, y: (gr + 0.5) * TILE, limitX: 17 * TILE, near: at(15, gr), far: at(23, gr), stations: [], ...base }],
     pickups: [{ kind: 'flask', ...at(12, gr - 5), hidden: false, section: 0 }],
-    start: at(6, gr), beacon: at(33, gr), arena: { ...at(31, gr), r: 5 * TILE }, boss: 'stag', bossStations: [], tutorial: true,
+    start: at(6, gr), beacon: at(33, gr), arena: { ...at(31, gr), r: 5 * TILE }, boss: 'stag', bossStations: [], traps: [], omen: OMENS[0], tutorial: true,
   };
 }

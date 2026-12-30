@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { EMOTES, PINGS, type Emote, type GameEvent, type PingKind, type Region } from '@lantern/shared';
+import { EMOTES, MEMORIES, PINGS, REGION_STORY, type Emote, type Omen, type GameEvent, type PingKind, type Region } from '@lantern/shared';
 import { EMOTE_ICON, PING_ICON } from '@/art/icons';
 import { PALETTES, ROLE } from '@/art/palettes';
 import { Controls, type Device } from '@/game/controls';
@@ -8,6 +8,7 @@ import { Sound } from '@/game/audio';
 import type { Goal, Hint } from '@/game/hints';
 import type { Source } from '@/game/room';
 import type { Running } from '@/game/start';
+import { rememberMemory } from '@/lib/journal';
 import { keyLabel, prefersReducedMotion } from '@/lib/settings';
 import { InkButton, InkTitle } from './Ink';
 import { SettingsPanel, useSettings } from './SettingsPanel';
@@ -41,8 +42,10 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
   const [panel, setPanel] = useState(false);
   const [ready, setReady] = useState(false);
   const [holding, setHolding] = useState(false);
+  const [story, setStory] = useState<{ title: string; text: string; id: number } | null>(null);
   const running = useRef<Running | null>(null);
   const [epoch, setEpoch] = useState(0);
+  const [stalled, setStalled] = useState(false);
   const cb = useRef({ onEnd, onEvent, onReady });
   useEffect(() => {
     cb.current = { onEnd, onEvent, onReady };
@@ -63,13 +66,26 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
     ctl.onWheel = (open) => setWheel(open);
     setControls(ctl);
     let dead = false;
+    // If the picture has not appeared after a while, build it again; after three tries, say so.
+    const guard = window.setTimeout(() => {
+      if (dead || running.current?.play.bakeMs) return;
+      if (epoch < 2) setEpoch((n) => n + 1);
+      else setStalled(true);
+    }, 15_000);
     let n = 0;
     void (async () => {
       const [{ startGame }] = await Promise.all([import('@/game/start'), document.fonts?.ready]);
       if (dead) return;
       const run = startGame(el, {
         source, controls: ctl, sound, hint: setHint, goal: setGoal, caption: (text) => setCaption({ text, id: ++n }), ended: () => cb.current.onEnd(),
-        ready: () => setReady(true), event: (e) => cb.current.onEvent?.(e),
+        ready: () => setReady(true), event: (e) => {
+          if (e.k === 'memory' && e.n !== undefined) {
+            rememberMemory(region, e.n);
+            setStory({ title: 'A memory', text: MEMORIES[region][e.n] ?? '', id: ++n });
+          }
+          if (e.k === 'bosswake') setStory({ title: 'The last clearing', text: REGION_STORY[region].boss, id: ++n });
+          cb.current.onEvent?.(e);
+        },
       }, () => {
         if (dead) return;
         setReady(false);
@@ -78,10 +94,14 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
       running.current = run;
       Object.assign(window, { __lk: { source, play: run.play } });
       cb.current.onReady?.(run);
-    })();
+    })().catch((e: unknown) => {
+      console.error('The scene could not start', e);
+      if (!dead) window.setTimeout(() => !dead && (epoch < 2 ? setEpoch((n) => n + 1) : setStalled(true)), 1200);
+    });
     const poll = window.setInterval(() => setHolding(source.view.lantern.holder === source.you), 120);
     return () => {
       dead = true;
+      window.clearTimeout(guard);
       window.clearInterval(poll);
       window.removeEventListener('pointerdown', wake);
       window.removeEventListener('keydown', wake);
@@ -112,6 +132,12 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
     const t = window.setTimeout(() => setCaption(null), 3400);
     return () => window.clearTimeout(t);
   }, [caption]);
+
+  useEffect(() => {
+    if (!story) return;
+    const t = window.setTimeout(() => setStory(null), 4200 + story.text.length * 42);
+    return () => window.clearTimeout(t);
+  }, [story]);
 
   const signal = (k: PingKind | Emote) => {
     setWheel(false);
@@ -144,8 +170,14 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
   return (
     <div className="game" data-ready={ready} data-device={device}>
       <div ref={host} className="game-host" />
-      {!ready && <p className="loading" role="status">Grinding the ink</p>}
-      {intro && ready && epoch === 0 && <RegionCard region={region} />}
+      {!ready && !stalled && <p className="loading" role="status">Grinding the ink</p>}
+      {!ready && stalled && (
+        <div className="notice" role="alert">
+          <p>The picture will not load. Close a few other tabs or programs, then try again. Your place is kept for a minute</p>
+          <InkButton tone="ember" onClick={() => window.location.reload()}>Try again</InkButton>
+        </div>
+      )}
+      {intro && ready && epoch === 0 && <RegionCard region={region} omen={source.view.level.omen} />}
       {goal && ready && (
         <div className="goal" key={goal.id} role="status">
           <h2>{goal.title}</h2>
@@ -156,6 +188,12 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
         <div className="prompt">{hint.key !== 'none' && <kbd>{device === 'pad' ? padName : keyName}</kbd>}<span>{hint.text}</span></div>
       )}
       {hint && ready && device === 'touch' && hint.key !== 'none' && <div className="prompt touch"><span>{hint.text}</span></div>}
+      {story && (
+        <aside className="story" key={story.id} role="status">
+          <h2>{story.title}</h2>
+          <p>{story.text}</p>
+        </aside>
+      )}
       {settings.captions && caption && <p className="caption" key={caption.id} role="log">{caption.text}</p>}
       <div className="corner">
         <button type="button" className="blotbtn" onClick={() => openPause(true)} aria-label="Pause and options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4 L7.5 20 M16 4 L16.5 20" /></svg></button>
@@ -179,18 +217,18 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
   );
 }
 
-function RegionCard({ region }: { region: Region }) {
+function RegionCard({ region, omen }: { region: Region; omen: Omen }) {
   const [show, setShow] = useState(true);
   useEffect(() => {
-    const t = window.setTimeout(() => setShow(false), prefersReducedMotion() ? 2200 : 3400);
+    const t = window.setTimeout(() => setShow(false), 7600);
     return () => window.clearTimeout(t);
   }, []);
   if (!show) return null;
-  const p = PALETTES[region];
   return (
-    <div className="region-card" aria-hidden="true">
-      <InkTitle as="h2">{p.name}</InkTitle>
-      <p>{p.line}</p>
+    <div className="region-card" data-still={prefersReducedMotion()}>
+      <InkTitle as="h2">{PALETTES[region].name}</InkTitle>
+      <p>{REGION_STORY[region].intro}</p>
+      <p className="omen"><b>{omen.name}.</b> {omen.text}</p>
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import * as Phaser from 'phaser';
-import { clamp, currentObstacle, dist, throwTarget, type Pt } from '@lantern/shared';
+import { clamp, currentObstacle, dist, hunter, throwTarget, type Pt } from '@lantern/shared';
 import { ROLE } from '@/art/palettes';
-import { getSettings } from '@/lib/settings';
-import type { PlayScene } from './PlayScene';
+import { getSettings, prefersReducedMotion } from '@/lib/settings';
+import { throwArc, type PlayScene } from './PlayScene';
 
 /** Marks that sit on top of the ink: names, progress rings, signals and pointers to friends out of view. */
 export class HudScene extends Phaser.Scene {
@@ -32,6 +32,57 @@ export class HudScene extends Phaser.Scene {
     const u = this.play.res;
     this.g.lineStyle(7 * u, 0x17151d, 0.8).beginPath().arc(p.x, p.y, r, -Math.PI / 2, Math.PI * 1.5).strokePath();
     this.g.lineStyle(4 * u, color, 1).beginPath().arc(p.x, p.y, r, -Math.PI / 2, -Math.PI / 2 + Math.min(1, v) * Math.PI * 2).strokePath();
+  }
+
+  private fakes = new Map<number, Phaser.GameObjects.Text>();
+  private lurkers: { x: number; y: number; from: number; to: number; w: number }[] = [];
+  private face: Phaser.GameObjects.Image | null = null;
+
+  /** Pairs of eyes that open beyond the light and shut when you look. */
+  private eyes(time: number, W: number, H: number, u: number): void {
+    const s = this.play;
+    if (getSettings().scares === 'gentle' || s.view.level.tutorial || s.view.phase !== 'play') return;
+    this.lurkers = this.lurkers.filter((e) => time < e.to);
+    if (this.lurkers.length < 3 && Math.random() < 0.006 + s.hush * 0.03) {
+      const x = s.lanternAt.x + (Math.random() - 0.5) * 1100;
+      const y = s.lanternAt.y + (Math.random() - 0.5) * 700;
+      if (Math.hypot(x - s.lanternAt.x, y - s.lanternAt.y) > 370) this.lurkers.push({ x, y, from: time, to: time + 1400 + Math.random() * 3200, w: 0.8 + Math.random() * 0.7 });
+    }
+    for (const e of this.lurkers) {
+      const q = s.toScreen(e.x, e.y);
+      if (q.x < 0 || q.y < 60 * u || q.x > W || q.y > H) continue;
+      const shy = Math.hypot(e.x - s.lanternAt.x, e.y - s.lanternAt.y) < 330;
+      if (shy) e.to = Math.min(e.to, time + 160);
+      const open = Math.min(1, (time - e.from) / 350, (e.to - time) / 180) * (Math.sin(time / 700 + e.x) > 0.96 ? 0.1 : 1);
+      for (const k of [-1, 1]) this.g.fillStyle(0xf5f0e4, 0.85).fillEllipse(q.x + k * 8 * u * e.w, q.y, 7 * u * e.w, 11 * u * e.w * Math.max(0.06, open));
+    }
+  }
+
+  /** The eye above Tallow says whether someone is watching. At the edge of the page it says where he is. */
+  private hunted(time: number, W: number, H: number, u: number): void {
+    const s = this.play;
+    const m = hunter(s.view);
+    if (m && m.mode !== 'windup') {
+      const q = s.toScreen(m.x, m.y - 214);
+      const pad = 54 * u;
+      const x = clamp(q.x, pad, W - pad);
+      const y = clamp(q.y, pad * 1.7, H - pad);
+      const seen = s.watched();
+      const c = seen ? 0xffd46b : 0xff6b4a;
+      const k = seen ? 1 : 0.5 + 0.5 * Math.abs(Math.sin(time / 170));
+      this.g.fillStyle(0x17151d, 0.88).fillEllipse(x, y, 58 * u, 34 * u).lineStyle(3 * u, c, k).strokeEllipse(x, y, 52 * u, seen ? 28 * u : 9 * u);
+      if (seen) this.g.fillStyle(c, 1).fillCircle(x, y, 7 * u);
+      if (m.hp < 0.98) this.ring({ x, y }, 34 * u, 1 - m.hp, 0xfff3c4);
+    }
+    const age = time - s.frightAt;
+    const full = getSettings().scares === 'full' && !prefersReducedMotion();
+    if (age < 520 && full) {
+      const f = s.sheet.get('face')!;
+      this.face ??= this.add.image(0, 0, f.page, f.key).setOrigin(f.ax, f.ay).setDepth(10);
+      const k = Math.min(1, age / 90);
+      this.g.fillStyle(0x050409, 0.86 * (1 - Math.max(0, age - 330) / 190)).fillRect(0, 0, W, H);
+      this.face.setVisible(true).setPosition(W / 2 + (Math.random() - 0.5) * 16 * u, H * 0.54 + (Math.random() - 0.5) * 16 * u).setScale(((H / 420) * (0.62 + 0.5 * k + age / 2600))).setAlpha(1 - Math.max(0, age - 330) / 190);
+    } else this.face?.setVisible(false);
   }
 
   override update(time: number): void {
@@ -88,6 +139,34 @@ export class HudScene extends Phaser.Scene {
       }
     }
 
+    // A false friend wears its victim's name, but never the mark.
+    for (const m of g.shadows) {
+      const label = this.fakes.get(m.id);
+      const shown = m.kind !== 'mimic' || m.mode === 'flee' || m.mode === 'stun' || g.players.some((p) => p.held === m.id);
+      if (shown) {
+        label?.setVisible(false);
+        continue;
+      }
+      const who = g.players.find((p) => p.id === m.skin);
+      if (!who) continue;
+      const q = s.toScreen(m.x, m.y);
+      const t = label ?? this.add.text(0, 0, who.name, { fontFamily: getComputedStyle(document.body).fontFamily, fontSize: `${15 * u}px`, fontStyle: '600', color: '#fbf5e6', stroke: '#17151d', strokeThickness: 4.5 * u }).setOrigin(0.5, 1);
+      this.fakes.set(m.id, t);
+      t.setVisible(true).setPosition(q.x, q.y - 74 * s.cameras.main.zoom);
+    }
+    for (const [id, t] of this.fakes)
+      if (!g.shadows.some((m) => m.id === id)) {
+        t.destroy();
+        this.fakes.delete(id);
+      }
+    for (const p of g.players)
+      if (p.held && !p.wisp) {
+        const a = s.actors.get(p.id)!;
+        this.ring(s.toScreen(a.x, a.y - 24), 44 * s.cameras.main.zoom, Math.max(0.02, p.free), 0xffd46b);
+      }
+    this.eyes(time, W, H, u);
+    this.hunted(time, W, H, u);
+
     const l = s.lanternAt;
     const lp = s.toScreen(l.x, l.y);
     if (lp.x < 0 || lp.y < 0 || lp.x > W || lp.y > H) {
@@ -100,6 +179,22 @@ export class HudScene extends Phaser.Scene {
     // While carrying the lantern, show who a throw would reach.
     if (g.lantern.holder === me.id && g.phase === 'play') {
       const to = throwTarget(g, me, me.aim);
+      // Dots along the very arc the lantern would fly.
+      const from = s.actors.get(me.id)!;
+      const goal = to ? s.actors.get(to.id)! : { x: from.x + Math.cos(me.aim) * 280, y: from.y + Math.sin(me.aim) * 280 };
+      const span = dist(from.x, from.y, goal.x, goal.y);
+      const n = Math.max(5, Math.round(span / 26));
+      for (let i = 1; i < n; i++) {
+        const k = (i + ((time / 420) % 1)) / n;
+        if (k > 0.97) continue;
+        const q = s.toScreen(from.x + (goal.x - from.x) * k, from.y + (goal.y - from.y) * k - throwArc(span, k) - 14);
+        const big = 1 + Math.sin(k * Math.PI) * 0.5;
+        this.g.fillStyle(0x17151d, 0.92).fillCircle(q.x, q.y, 5.4 * u * big).fillStyle(to ? 0xffc22e : 0xefe6d2, 1).fillCircle(q.x, q.y, 3.4 * u * big);
+      }
+      if (!to) {
+        const q = s.toScreen(goal.x, goal.y);
+        this.g.lineStyle(5 * u, 0x17151d, 0.7).strokeEllipse(q.x, q.y, 42 * u, 23 * u).lineStyle(2.4 * u, 0xefe6d2, 1).strokeEllipse(q.x, q.y, 42 * u, 23 * u);
+      }
       if (to) {
         const a = s.actors.get(to.id)!;
         const q = s.toScreen(a.x, a.y - 2);

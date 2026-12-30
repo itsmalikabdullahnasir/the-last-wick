@@ -1,4 +1,5 @@
 export * from './constants';
+export * from './story';
 export * from './level';
 export * from './movement';
 export * from './state';

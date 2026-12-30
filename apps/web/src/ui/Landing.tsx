@@ -54,7 +54,7 @@ export function Landing() {
       <main className="screen landing">
         <div className="landing-main">
           <InkTitle>The Last Wick</InkTitle>
-          <p className="tag">One light, two to four friends, and a world that forgot its colours. Carry the lantern together or lose it together.</p>
+          <p className="tag">One light, two to four friends, and something made of cold wax that only moves when you look away. Nobody gets home alone.</p>
           <div className="start">
             <InkButton size="l" tone="ember" onClick={create} disabled={!!busy}>{busy === 'create' ? 'Making a room' : 'Create room'}</InkButton>
             <form className="join" onSubmit={join}>
@@ -71,6 +71,7 @@ export function Landing() {
         <nav className="landing-foot" aria-label="More">
           <InkLink href="/tutorial">Learn in 80 seconds</InkLink>
           <InkLink href="/practice">Practise with echoes</InkLink>
+          <InkLink href="/journal">The story and its monsters</InkLink>
           <InkLink href="/ledger">The ledger</InkLink>
           <InkLink onClick={() => setSettings(true)}>Settings</InkLink>
         </nav>

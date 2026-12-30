@@ -26,6 +26,7 @@ export function tileBlocked(env: MoveEnv, c: number, r: number, mode: Mode): boo
   const k = r * lv.w + c;
   switch (lv.tiles[k]) {
     case T.WALL:
+    case T.BLOCK:
     case T.CHASM:
       return true;
     case T.GATE:

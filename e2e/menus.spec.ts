@@ -124,6 +124,48 @@ test('a gamepad works', async ({ page }) => {
   await expect.poll(async () => (await view(page)).holder).toBe(0);
 });
 
+test('the lesson never gets stuck: a bad throw is fetched, and running ahead is followed', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('/tutorial');
+  await page.waitForSelector('.game[data-ready=true]');
+  const lesson = page.locator('.lesson p');
+  for (let i = 0; i < 6 && (await view(page)).holder !== 0; i++) {
+    await walk(page, async () => { const v = await view(page); return { x: v.lx, y: v.ly }; }, 40);
+    await page.keyboard.press('KeyE');
+    await page.waitForTimeout(250);
+  }
+  await page.keyboard.down('ShiftLeft');
+  await expect(lesson).toContainText('dots turn gold', { timeout: 8000 });
+  await page.keyboard.up('ShiftLeft');
+  // Set it down instead of throwing it: Echo must come for it.
+  await page.keyboard.press('KeyX');
+  await expect(lesson).toContainText('Echo will fetch it');
+  await expect(lesson).toContainText('Fuel lies in the dark', { timeout: 15_000 });
+  // Someone gets the lantern across early. The lesson catches up, and Echo comes along to the beacon.
+  await page.evaluate(() => {
+    const g = window.__lk!.source.view;
+    g.obstacles[0].solved = true;
+    for (const p of g.players) Object.assign(p, { x: g.level.beacon.x - 160, y: g.level.beacon.y + 20 });
+    Object.assign(g.lantern, { mode: 'held', holder: 1 });
+  });
+  await expect(lesson).toContainText('beacon');
+  await walk(page, async () => { const b = await page.evaluate(() => window.__lk!.source.view.level.beacon); return { x: b.x - 96, y: b.y + 30 }; }, 24);
+  await page.keyboard.down('KeyE');
+  await expect(page.getByRole('heading', { name: 'You are a keeper' })).toBeVisible({ timeout: 30_000 });
+  clean(errors);
+});
+
+test('the journal tells the story and names the monsters', async ({ page }) => {
+  const errors = watch(page);
+  await page.addInitScript(() => localStorage.setItem('lk.memories.v1', '["forest:0"]'));
+  await page.goto('/');
+  await page.getByRole('link', { name: 'The story and its monsters' }).click();
+  await expect(page.getByRole('heading', { name: 'Tallow, the Unlit' })).toBeVisible();
+  await expect(page.getByText('A child\'s drawing')).toBeVisible();
+  await expect(page.getByText('Not found yet')).toHaveCount(20);
+  clean(errors);
+});
+
 test('the first lesson can be finished with the keyboard in under 90 seconds', async ({ page }) => {
   const errors = watch(page);
   await page.goto('/tutorial');
@@ -139,7 +181,7 @@ test('the first lesson can be finished with the keyboard in under 90 seconds', a
   }
   await expect(lesson).toContainText('focus the beam');
   await page.keyboard.down('ShiftLeft');
-  await expect(lesson).toContainText('throw', { timeout: 6000 });
+  await expect(lesson).toContainText('dots turn gold', { timeout: 6000 });
   await page.keyboard.up('ShiftLeft');
   for (let i = 0; i < 6 && (await view(page)).holder === 0; i++) {
     const v = await view(page);
@@ -161,7 +203,7 @@ test('the first lesson can be finished with the keyboard in under 90 seconds', a
   await walk(page, async () => ({ x: 15 * T, y: 12.5 * T }), 26);
   await walk(page, async () => ({ x: 23 * T, y: 12.5 * T }), 24);
   await expect(lesson).toContainText('beacon', { timeout: 40_000 });
-  await walk(page, async () => ({ x: 32 * T, y: 12.6 * T }), 40);
+  await walk(page, async () => ({ x: 31.4 * T, y: 13.1 * T }), 24);
   await page.keyboard.down('KeyE');
   await expect(page.getByRole('heading', { name: 'You are a keeper' })).toBeVisible({ timeout: 40_000 });
   const secs = Number(/in (\d+) seconds/.exec(await page.locator('.tag').innerText())![1]);

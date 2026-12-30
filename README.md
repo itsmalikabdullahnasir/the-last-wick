@@ -13,6 +13,10 @@ A co-op browser game for 2 to 4 players. The world is living grey ink; the team 
 
 - One lantern. Whoever holds it is slow and cannot gather, but can focus a beam. Pass it, throw it, set it down.
 - Outside the light you fade in about 8 seconds and become a wisp. Friends bring you back by carrying the light to where you fell.
+- **Tallow**, the first keeper, hunts you. He only moves when nobody is looking at him, so somebody always has to.
+- False friends wear your teammates' shapes but stay grey in the light. Hands wait in dark puddles. If you are caught, a friend pulls you free.
+- Throw the lantern well: catches between friends build warmth, and a catch timed to the moment steadies the flame.
+- Every run draws its own omen, and 21 hidden memories tell what happened to Tallow. Read them in the journal.
 - Seven obstacles per run, drawn from five kinds, and none can be solved by one keeper alone. Then a boss.
 - Three regions: Ink Forest, Drowned Library, Glass Mountain. Layouts change with every run.
 - Four roles: Ember, Weaver, Warden, Moth. Missing roles are made up for in teams of 2 and 3.

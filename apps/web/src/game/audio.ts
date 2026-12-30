@@ -3,7 +3,7 @@ import { getSettings, onSettings } from '@/lib/settings';
 
 type Fx =
   | 'step' | 'throw' | 'catch' | 'pickup' | 'drop' | 'feed' | 'refuse' | 'wisp' | 'revive' | 'solved' | 'banish' | 'lunge' | 'snuff' | 'plank' | 'memory' | 'grab' | 'flask'
-  | 'ember' | 'weaver' | 'warden' | 'moth' | 'bosswake' | 'bosshit' | 'bossdaze' | 'bossdown' | 'bosscharge' | 'drift' | 'ping' | 'emote' | 'won' | 'lost' | 'bell' | 'ui';
+  | 'ember' | 'weaver' | 'warden' | 'moth' | 'bosswake' | 'bosshit' | 'bossdaze' | 'bossdown' | 'bosscharge' | 'drift' | 'ping' | 'emote' | 'won' | 'lost' | 'bell' | 'ui' | 'hush' | 'heart' | 'whisper' | 'taken' | 'grabbed' | 'freed' | 'perfect' | 'sent' | 'thud';
 
 const MOOD: Record<Region | 'menu', { root: number; scale: number[]; bpm: number; pad: OscillatorType; pluck: OscillatorType; dark: number }> = {
   menu: { root: 50, scale: [0, 3, 5, 7, 10], bpm: 58, pad: 'triangle', pluck: 'sine', dark: 900 },
@@ -28,6 +28,7 @@ export class Sound {
   private walk = 0;
   private off: () => void;
   tension = 0;
+  private hunted = false;
 
   constructor() {
     this.off = onSettings(() => this.levels());
@@ -76,8 +77,14 @@ export class Sound {
   private levels(): void {
     if (!this.ctx) return;
     const s = getSettings();
-    this.music.gain.setTargetAtTime(s.music * 0.5, this.ctx.currentTime, 0.1);
+    this.music.gain.setTargetAtTime(s.music * (this.hunted ? 0.04 : 0.5), this.ctx.currentTime, this.hunted ? 0.7 : 0.4);
     this.fx.gain.setTargetAtTime(s.effects * 0.9, this.ctx.currentTime, 0.05);
+  }
+  /** While Tallow walks, the music stops. Silence is his. */
+  hunt(on: boolean): void {
+    if (this.hunted === on) return;
+    this.hunted = on;
+    this.levels();
   }
   /** 0 = in the light, 1 = nearly gone. The world sounds as if heard under water. */
   muffle(v: number): void {
@@ -214,6 +221,30 @@ export class Sound {
       case 'emote': return chime([76, 79], 0.06, 0.08, 0.3);
       case 'won': return chime([45, 57, 64, 69, 73, 76, 81, 85, 88], 0.17, 0.18, 4);
       case 'lost': return [57, 53, 50, 45].forEach((n, i) => this.tone(hz(n), t + i * 0.42, 2.4, 0.2, { type: 'triangle' }));
+      case 'hush':
+        this.tone(55, t, 3.4, 0.34 * v, { type: 'sawtooth', to: 49, cut: 260, attack: 1.6 });
+        this.tone(58.5, t, 3.4, 0.26 * v, { type: 'sawtooth', to: 50, cut: 240, attack: 1.8 });
+        return this.hiss(t, 3, 0.16 * v, 3000, { to: 240, attack: 2.2 });
+      case 'heart':
+        this.tone(62, t, 0.16, 0.5 * v, { to: 38 });
+        return this.tone(54, t + 0.19, 0.2, 0.38 * v, { to: 34 });
+      case 'whisper':
+        for (let i = 0; i < 7; i++) this.hiss(t + i * 0.13 + Math.random() * 0.05, 0.1 + Math.random() * 0.1, 0.07 * v, 1700 + Math.random() * 2600, { q: 5, attack: 0.03 });
+        return;
+      case 'taken': {
+        const soft = getSettings().scares === 'gentle' ? 0.35 : 1;
+        for (const f of [233, 247, 262, 370, 392]) this.tone(f, t, 1.3, 0.13 * v * soft, { type: 'sawtooth', to: f * 0.42, cut: 2400 });
+        return this.hiss(t, 1.1, 0.42 * v * soft, 2600, { to: 180, q: 0.6 });
+      }
+      case 'grabbed': {
+        const soft = getSettings().scares === 'gentle' ? 0.45 : 1;
+        this.hiss(t, 0.4, 0.4 * v * soft, 240, { to: 1500, q: 0.8 });
+        return this.tone(196, t, 0.5, 0.26 * v * soft, { type: 'sawtooth', to: 70, cut: 1100 });
+      }
+      case 'freed': return chime([64, 71, 76], 0.05, 0.15, 0.7);
+      case 'perfect': return chime([84, 88, 91, 96], 0.04, 0.13, 0.9);
+      case 'sent': this.hiss(t, 1.6, 0.24 * v, 400, { to: 3400, attack: 0.5 }); return chime([52, 57, 64, 69, 76], 0.1, 0.15, 2);
+      case 'thud': this.tone(120, t, 0.16, 0.32 * v, { to: 58, pan }); return this.hiss(t, 0.12, 0.16 * v, 700, { to: 240 });
       case 'ui': return this.hiss(t, 0.08, 0.1, 2200, { to: 900 });
     }
   }

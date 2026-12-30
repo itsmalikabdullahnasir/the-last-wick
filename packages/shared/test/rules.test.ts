@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BTN, Bot, createTutorial, FADE_SECONDS, FUEL_MAX, HOLDER_IDLE_SECONDS, REGIONS, ROLES, TILE, ambientRadius, dist, isLit, lightRadius, playerSpeed, reviveGame, generateLevel, serializeGame, step, summarize, type ObstacleKind, type Role,
+  BTN, Bot, OMENS, T, createTutorial, currentObstacle, hunter, omenOf, tileAt, FADE_SECONDS, FUEL_MAX, HOLDER_IDLE_SECONDS, REGIONS, ROLES, TILE, ambientRadius, dist, isLit, lightRadius, playerSpeed, reviveGame, generateLevel, serializeGame, step, summarize, type ObstacleKind, type Role,
 } from '../src/index';
 import { game, give, playOut, put, run } from './helpers';
 
@@ -115,7 +115,7 @@ describe('shadows', () => {
   it('stay out of bright light and die in the beam', () => {
     const g = game();
     give(g, 0);
-    g.shadows.push({ id: 1, kind: 'stalker', x: g.lantern.x + 60, y: g.lantern.y, hp: 1, mode: 'prowl', tm: 0, a: 0, cool: 99 });
+    g.shadows.push({ id: 1, kind: 'stalker', x: g.lantern.x + 60, y: g.lantern.y, hp: 1, mode: 'prowl', tm: 0, a: 0, cool: 99, skin: -1 });
     run(g, 2, () => ({}));
     expect(dist(g.shadows[0].x, g.shadows[0].y, g.lantern.x, g.lantern.y)).toBeGreaterThan(ambientRadius(g) * 0.85);
     run(g, 6, (_, s) => (s.shadows[0] ? { btn: BTN.BEAM, aim: Math.atan2(s.shadows[0].y - s.lantern.y, s.shadows[0].x - s.lantern.x) } : {}));
@@ -126,7 +126,7 @@ describe('shadows', () => {
       const g = game(['ember', 'warden']);
       give(g, 0);
       put(g, 1, g.players[0].x - 60, g.players[0].y + 40);
-      g.shadows.push({ id: 1, kind: 'snuffer', x: g.lantern.x + 200, y: g.lantern.y, hp: 1, mode: 'lunge', tm: 3, a: 0, cool: 9 });
+      g.shadows.push({ id: 1, kind: 'snuffer', x: g.lantern.x + 200, y: g.lantern.y, hp: 1, mode: 'lunge', tm: 3, a: 0, cool: 9, skin: -1 });
       run(g, 2, (id, s) => (warded && id === 1 && s.tick === 0 ? { btn: BTN.ABILITY } : {}));
       return g.lantern.fuel;
     };
@@ -187,6 +187,159 @@ describe('obstacles need more than one keeper', () => {
     expect(g.phase).toBe('play');
     run(g, 5, () => ({ btn: BTN.ACT }));
     expect(g.phase).toBe('won');
+  });
+});
+
+describe('Tallow', () => {
+  const summon = (g: ReturnType<typeof game>, dx: number) => {
+    give(g, 0);
+    put(g, 1, g.players[0].x + 40, g.players[0].y + 30);
+    g.nextHunt = 1e9;
+    g.shadows.push({ id: 9, kind: 'tallow', x: g.players[0].x + dx, y: g.players[0].y, hp: 1, mode: 'prowl', tm: 0, a: 0, cool: 30, skin: -1 });
+  };
+  it('stands still while anyone faces him, and comes when nobody does', () => {
+    const g = game();
+    summon(g, 420);
+    const x0 = hunter(g)!.x;
+    run(g, 3, (id) => ({ aim: id === 1 ? 0 : 3.1 }));
+    expect(hunter(g)!.x).toBe(x0);
+    expect(hunter(g)!.mode).toBe('watched');
+    run(g, 1.5, () => ({ aim: 3.1 }));
+    expect(hunter(g)!.x).toBeLessThan(x0 - 50);
+  });
+  it('takes one keeper at a touch, drops the lantern safely, and leaves', () => {
+    const g = game();
+    summon(g, 300);
+    run(g, 8, () => ({ aim: 3.1 }), (s) => s.players.some((p) => p.wisp));
+    expect(g.players.filter((p) => p.wisp)).toHaveLength(1);
+    expect(hunter(g)).toBeUndefined();
+    expect(g.lantern.mode === 'ground' || g.lantern.holder === g.players.find((p) => !p.wisp)!.id).toBe(true);
+    expect(g.phase).toBe('play');
+  });
+  it('is sent away by a steady beam, which feeds the lantern', () => {
+    const g = game();
+    summon(g, 300);
+    g.lantern.fuel = 50;
+    run(g, 6, (id) => (id === 0 ? { btn: BTN.BEAM, aim: 0 } : {}), (s) => !hunter(s));
+    expect(hunter(g)).toBeUndefined();
+    expect(g.players.some((p) => p.wisp)).toBe(false);
+    expect(g.lantern.fuel).toBeGreaterThan(50);
+  });
+  it('comes on his own in every run, but never to the finale or the lesson', () => {
+    const g = game();
+    g.nextHunt = 1;
+    run(g, 3, () => ({}));
+    expect(hunter(g)).toBeDefined();
+    const f = game();
+    f.obstacles.forEach((o) => (o.solved = true));
+    f.nextHunt = 1;
+    run(f, 6, () => ({}));
+    expect(hunter(f)).toBeUndefined();
+    expect(createTutorial([{ id: 0, name: 'a', role: 'moth', skin: 'plain' }]).nextHunt).toBeGreaterThan(1e6);
+  });
+});
+
+describe('being caught', () => {
+  const trap = (lit: boolean) => {
+    const g = game();
+    const t = { x: g.level.start.x + 700, y: g.level.start.y };
+    g.level.traps = [t];
+    g.traps = [{ ...t, cool: 0, seen: 0 }];
+    put(g, 0, t.x, t.y);
+    put(g, 1, t.x + 50, t.y);
+    Object.assign(g.lantern, lit ? { x: t.x, y: t.y - 60 } : { x: g.level.start.x, y: g.level.start.y });
+    return g;
+  };
+  it('hands only grab in the dark', () => {
+    const a = trap(true);
+    run(a, 1, () => ({}));
+    expect(a.players.every((p) => !p.held)).toBe(true);
+    const b = trap(false);
+    run(b, 0.2, () => ({}));
+    expect(b.players[0].held).toBe(-1);
+  });
+  it('a caught keeper cannot walk; a friend frees them fast, kicking alone is slow', () => {
+    const solo = trap(false);
+    solo.players[1].connected = false;
+    const x0 = solo.players[0].x;
+    run(solo, 1, (id) => (id === 0 ? { mx: 1 } : null));
+    expect(Math.abs(solo.players[0].x - x0)).toBeLessThan(8);
+    let alone = 0;
+    run(solo, 7, (id, g) => (id === 0 ? { btn: g.tick % 4 < 2 ? BTN.ACT : 0 } : null), (g) => (alone++, !g.players[0].held));
+    expect(solo.players[0].held).toBe(0);
+    const pair = trap(false);
+    run(pair, 0.2, () => ({}));
+    let helped = 0;
+    run(pair, 7, (id) => (id === 1 ? { btn: BTN.ACT } : {}), (g) => (helped++, !g.players[0].held));
+    expect(helped).toBeLessThan(alone / 2);
+    expect(pair.players[1].stats.freed).toBe(1);
+  });
+  it('a false friend never copies its victim, walks through the light, and lets go in the beam', () => {
+    const g = game(['ember', 'weaver', 'warden']);
+    give(g, 0);
+    put(g, 1, g.players[0].x + 120, g.players[0].y);
+    put(g, 2, g.players[0].x - 60, g.players[0].y + 30);
+    g.shadows.push({ id: 5, kind: 'mimic', x: g.players[1].x + 160, y: g.players[1].y, hp: 1, mode: 'prowl', tm: 0, a: 0, cool: 0, skin: 2 });
+    run(g, 5, () => ({ aim: 3 }), (s) => s.players[1].held === 5);
+    expect(g.players[1].held).toBe(5);
+    run(g, 4, (id) => (id === 0 ? { btn: BTN.BEAM, aim: 0 } : {}), (s) => !s.players[1].held);
+    expect(g.players[1].held).toBe(0);
+  });
+});
+
+describe('throwing', () => {
+  const pair = () => {
+    const g = game();
+    give(g, 0);
+    put(g, 1, g.players[0].x + 160, g.players[0].y);
+    return g;
+  };
+  it('finds a friend close by whatever the aim, and builds warmth', () => {
+    const g = pair();
+    const cold = ambientRadius(g);
+    run(g, 1, (id, s) => (id === 0 ? { aim: 2, btn: s.tick === 0 ? BTN.THROW : 0 } : {}));
+    expect(g.lantern.holder).toBe(1);
+    expect(g.warmth).toBe(1);
+    g.lantern.fuel = 100;
+    expect(ambientRadius(g)).toBeGreaterThan(cold);
+  });
+  it('rewards a catch timed to the moment, but not a held button', () => {
+    const play = (when: (g: ReturnType<typeof game>) => boolean) => {
+      const g = pair();
+      let perfect = false;
+      run(g, 1.5, (id, s) => (id === 0 ? { btn: s.tick === 12 ? BTN.THROW : 0 } : { btn: when(s) ? BTN.ACT : 0 }), (s) => {
+        perfect ||= s.events.some((e) => e.k === 'perfect');
+        s.events.length = 0;
+        return false;
+      });
+      return perfect;
+    };
+    expect(play((g) => g.lantern.mode === 'air' && dist(g.lantern.x, g.lantern.y, g.players[1].x, g.players[1].y) < 60)).toBe(true);
+    expect(play(() => true)).toBe(false);
+  });
+  it('the lantern cannot be picked up from the stepping stones and walked across', () => {
+    const g = createTutorial([{ id: 0, name: 'a', role: 'moth', skin: 'plain' }, { id: 1, name: 'b', role: 'warden', skin: 'plain' }]);
+    const d = g.level.obstacles[0];
+    Object.assign(g.lantern, { mode: 'ground', holder: -1, x: d.limitX - 20, y: d.y });
+    put(g, 0, d.limitX + 30, d.y);
+    expect(tileAt(g.level, g.players[0].x, g.players[0].y)).toBe(T.STONES);
+    run(g, 12, (id, s) => (id === 0 ? { mx: s.lantern.holder === 0 ? 1 : 0, btn: s.tick % 6 < 2 ? BTN.ACT : 0 } : {}));
+    expect(g.lantern.holder).toBe(-1);
+    expect(currentObstacle(g)).toBe(0);
+  });
+});
+
+describe('each night', () => {
+  it('has an omen that every client works out alike, and all of them turn up', () => {
+    expect(omenOf(1234)).toBe(omenOf(1234));
+    expect(new Set(Array.from({ length: 200 }, (_, i) => omenOf(i * 31).id)).size).toBe(OMENS.length);
+  });
+  it('keeps puddles away from everything keepers must stand on', () => {
+    for (const region of REGIONS) for (let seed = 1; seed < 25; seed++) {
+      const lv = generateLevel(region, seed, 3);
+      expect(lv.traps.length).toBeGreaterThan(5);
+      for (const t of lv.traps) for (const o of lv.obstacles) for (const p of [o.near, o.far, ...o.stations]) expect(dist(t.x, t.y, p.x, p.y)).toBeGreaterThan(120);
+    }
   });
 });
 

@@ -1,5 +1,5 @@
 /** Tunable game rules. Everything here is shared by the server, the client's prediction and the tests. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 export const TILE = 48;
 export const ROWS = 26;
@@ -31,13 +31,27 @@ export const BEAM_HALF_ANGLE = 0.24;
 export const BEAM_BURN = 1.7;
 export const BEAM_AMBIENT = 0.62;
 
-export const THROW_RANGE = 430;
-export const THROW_SPEED = 640;
+export const THROW_RANGE = 450;
+export const THROW_SPEED = 470;
+/** A throw finds a friend within this angle of your aim. Friends this near are found whatever the aim. */
+export const THROW_CONE = 0.85;
+export const THROW_NEAR = 210;
 export const PASS_RANGE = 95;
 export const PICKUP_RANGE = 34;
 export const REACH = 74;
 export const HOLDER_IDLE_SECONDS = 25;
 export const LAMP_RADIUS = 125;
+
+/** Tallow stands still while somebody awake is facing him from within this range and angle. */
+export const WATCH_RANGE = 580;
+export const WATCH_HALF = 0.62;
+export const HUNT_SECONDS = 30;
+export const TRAP_REACH = 25;
+/** Lifting a caught friend free: seconds with help, and presses alone. */
+export const FREE_SECONDS = 0.9;
+export const FREE_PRESS = 0.08;
+export const WARMTH_MAX = 5;
+export const WARMTH_SECONDS = 24;
 
 export const THREAD_RANGE = 340;
 export const THREAD_BREAK = 460;

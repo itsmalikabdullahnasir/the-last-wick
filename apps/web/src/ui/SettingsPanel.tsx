@@ -50,6 +50,11 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                 <option value="auto">Follow my device</option><option value="reduced">Reduced</option><option value="full">Full</option>
               </select>
             </label>
+            <label className="row">Scares
+              <select value={s.scares} onChange={(e) => setSettings({ scares: e.target.value as typeof s.scares })}>
+                <option value="full">Full</option><option value="gentle">Gentle, no sudden faces</option>
+              </select>
+            </label>
             <label className="row">Detail
               <select value={s.quality} onChange={(e) => setSettings({ quality: e.target.value as typeof s.quality })}>
                 <option value="auto">Automatic</option><option value="low">Lighter</option><option value="high">Finest</option>

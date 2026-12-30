@@ -2,7 +2,7 @@ import {
   BTN_MASK, EMOTES, PINGS, PROTOCOL_VERSION, REGIONS, ROLES, clamp, type Emote, type PingKind, type Region, type Role,
 } from './constants';
 import type { Level } from './level';
-import type { BossMode, Cmd, GameEvent, GameState, GameView, LossReason, Phase, PlayerState, ShadowMode } from './state';
+import type { BossMode, Cmd, GameEvent, GameState, GameView, LossReason, Phase, PlayerState, ShadowKind, ShadowMode } from './state';
 import type { RunResult } from './sim';
 
 /* ---------- client to server ---------- */
@@ -120,7 +120,8 @@ export type ServerMsg =
 const PHASES: Phase[] = ['play', 'won', 'lost'];
 const LOSSES: LossReason[] = ['', 'dark', 'faded'];
 const LMODES = ['held', 'ground', 'air'] as const;
-const SMODES: ShadowMode[] = ['prowl', 'windup', 'lunge', 'flee', 'stun'];
+const SMODES: ShadowMode[] = ['prowl', 'windup', 'lunge', 'flee', 'stun', 'watched'];
+const KINDS: ShadowKind[] = ['stalker', 'snuffer', 'mimic', 'tallow'];
 const BMODES: BossMode[] = ['sleep', 'roam', 'windup', 'charge', 'dazed', 'under', 'gone'];
 
 const F = { WISP: 1, PLANK: 2, GRAB: 4, LIT: 8, ACT: 16, CONN: 32, BOT: 64 };
@@ -137,6 +138,8 @@ export interface Snapshot {
   /** Only present when obstacles or pickups changed. */
   o?: number[][];
   it?: number[][];
+  /** Traps: 1 sprung, 2 revealed. */
+  tr?: number[];
   e?: GameEvent[];
 }
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -152,16 +155,17 @@ export function encodeSnapshot(g: GameState, full: boolean): Snapshot {
     p: g.players.map((p) => [
       p.id, r1(p.x), r1(p.y), r1(p.vx), r1(p.vy), r0(p.aim * 100), pct(p.fade),
       (p.wisp ? F.WISP : 0) | (p.plank ? F.PLANK : 0) | (p.grab ? F.GRAB : 0) | (p.lit ? F.LIT : 0) | (p.acting ? F.ACT : 0) | (p.connected ? F.CONN : 0) | (p.bot ? F.BOT : 0),
-      p.flasks, r0(p.hx), r0(p.hy), pct(p.revive), r1(p.shield), p.thread, r1(p.cd), p.seq,
+      p.flasks, r0(p.hx), r0(p.hy), pct(p.revive), r1(p.shield), p.thread, r1(p.cd), p.seq, p.held, pct(p.free),
     ]),
-    l: [r1(l.x), r1(l.y), r1(l.fuel), l.holder, LMODES.indexOf(l.mode), l.beam ? 1 : 0, r0(l.aim * 100), l.to],
-    sh: g.shadows.map((q) => [q.id, q.kind === 'stalker' ? 0 : 1, r0(q.x), r0(q.y), pct(Math.max(0, q.hp)), SMODES.indexOf(q.mode), r0(q.a * 100)]),
+    l: [r1(l.x), r1(l.y), r1(l.fuel), l.holder, LMODES.indexOf(l.mode), l.beam ? 1 : 0, r0(l.aim * 100), l.to, r0(l.tx), r0(l.ty), g.warmth],
+    sh: g.shadows.map((q) => [q.id, KINDS.indexOf(q.kind), r0(q.x), r0(q.y), pct(Math.max(0, q.hp)), SMODES.indexOf(q.mode), r0(q.a * 100), q.skin, r1(Math.max(0, q.cool))]),
     b: [BMODES.indexOf(b.mode), r0(b.x), r0(b.y), r0(b.a * 100), b.round, pct(b.p), r1(b.daze), r1(b.tm), (b.on[0] ? 1 : 0) | (b.on[1] ? 2 : 0) | (b.fed[0] ? 4 : 0) | (b.fed[1] ? 8 : 0), r0(b.ma[0] * 100), r0(b.ma[1] * 100)],
     m: g.memories,
     bc: pct(g.beacon),
   };
   if (full) {
     s.o = g.obstacles.map((o) => [o.solved ? 1 : 0, pct(o.progress), o.planks, o.on.reduce((a, v, i) => a | (v ? 1 << i : 0), 0), r1(o.hx), r1(o.hy), o.grabbers, r0(o.ma * 100), o.fed ? 1 : 0]);
+    s.tr = g.traps.map((t) => (t.cool > 0 ? 1 : 0) | (t.seen > 0 ? 2 : 0));
     s.it = g.pickups.map((k) => [r0(k.x), r0(k.y), k.taken ? 1 : 0, r1(Math.max(0, k.seen))]);
   }
   if (g.events.length) s.e = g.events;
@@ -196,6 +200,8 @@ export function applySnapshot(v: GameView, s: Snapshot): void {
     p.thread = a[13];
     p.cd = a[14];
     p.seq = a[15];
+    p.held = a[16];
+    p.free = a[17] / 200;
   }
   const l = v.lantern;
   [l.x, l.y, l.fuel, l.holder] = s.l;
@@ -203,7 +209,10 @@ export function applySnapshot(v: GameView, s: Snapshot): void {
   l.beam = s.l[5] === 1;
   l.aim = s.l[6] / 100;
   l.to = s.l[7];
-  v.shadows = s.sh.map((q) => ({ id: q[0], kind: q[1] ? 'snuffer' : 'stalker', x: q[2], y: q[3], hp: q[4] / 200, mode: SMODES[q[5]], a: q[6] / 100, tm: 0, cool: 0 }));
+  l.tx = s.l[8];
+  l.ty = s.l[9];
+  v.warmth = s.l[10];
+  v.shadows = s.sh.map((q) => ({ id: q[0], kind: KINDS[q[1]], x: q[2], y: q[3], hp: q[4] / 200, mode: SMODES[q[5]], a: q[6] / 100, skin: q[7], cool: q[8], tm: 0 }));
   const b = v.boss;
   b.mode = BMODES[s.b[0]];
   b.x = s.b[1];
@@ -230,6 +239,13 @@ export function applySnapshot(v: GameView, s: Snapshot): void {
     o.grabbers = a[6];
     o.ma = a[7] / 100;
     o.fed = a[8] === 1;
+  });
+  s.tr?.forEach((a, i) => {
+    const t = v.traps[i];
+    if (t) {
+      t.cool = a & 1;
+      t.seen = a & 2;
+    }
   });
   s.it?.forEach((a, i) => {
     const k = v.pickups[i];

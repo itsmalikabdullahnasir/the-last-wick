@@ -1,4 +1,4 @@
-import { FUEL_MAX, REACH, awake, currentObstacle, dist, type GameView, type PlayerState } from '@lantern/shared';
+import { FUEL_MAX, REACH, awake, currentObstacle, dist, hunter, type GameView, type PlayerState } from '@lantern/shared';
 
 export type HintKey = 'act' | 'hold' | 'throw' | 'beam' | 'none' | 'ability';
 export interface Hint { key: HintKey; text: string }
@@ -6,6 +6,9 @@ export interface Hint { key: HintKey; text: string }
 /** What the act button would do right now, in a few words. Keyboard prompts and the touch button share this. */
 export function hintFor(g: GameView, me: PlayerState): Hint | null {
   if (me.wisp) return { key: 'none', text: 'You are a wisp. Scout, then guide the light to where you fell' };
+  if (me.held) return { key: 'act', text: me.held > 0 ? 'It is not your friend! Tap to fight loose, or call for help' : 'Something has your feet! Tap to kick free, or call for help' };
+  const stuck = g.players.find((p) => p.id !== me.id && p.held && awake(p) && dist(p.x, p.y, me.x, me.y) < REACH + 8);
+  if (stuck) return { key: 'hold', text: `Pull ${stuck.name} free` };
   const l = g.lantern;
   const cur = currentObstacle(g);
   const def = g.level.obstacles[cur];
@@ -16,7 +19,12 @@ export function hintFor(g: GameView, me: PlayerState): Hint | null {
 
   const bc = g.level.beacon;
   const beaconReady = g.level.tutorial ? !def : g.boss.mode === 'gone';
-  if (beaconReady && near(bc.x, bc.y, 130)) return { key: 'hold', text: 'Hold together to light the beacon' };
+  if (beaconReady && near(bc.x, bc.y, 135)) {
+    if (dist(l.x, l.y, bc.x, bc.y) >= 150) return { key: 'none', text: 'The beacon needs the lantern. Bring it here' };
+    const here = g.players.filter((p) => awake(p) && dist(p.x, p.y, bc.x, bc.y) < 135).length;
+    if (here < Math.min(2, g.players.filter((p) => p.connected).length)) return { key: 'none', text: 'Wait for a friend. It takes two to light a beacon' };
+    return { key: 'hold', text: 'Hold together to light the beacon' };
+  }
 
   if (def?.kind === 'heavy') {
     const dh = dist(me.x, me.y, o.hx, o.hy) - 24;
@@ -40,6 +48,8 @@ export function hintFor(g: GameView, me: PlayerState): Hint | null {
 export interface Goal { id: string; title: string; text: string }
 /** The current task as one plain instruction. */
 export function goalFor(g: GameView): Goal {
+  const t = hunter(g);
+  if (t) return t.mode === 'windup' ? { id: 'hush', title: 'Hush', text: 'Stay close. Somebody is here' } : { id: 'hunt', title: 'Tallow is here', text: 'He only moves when nobody is looking. One of you must keep facing him' };
   const cur = currentObstacle(g);
   const def = g.level.obstacles[cur];
   if (def) {

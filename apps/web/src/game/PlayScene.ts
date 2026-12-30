@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import {
-  BEAM_HALF_ANGLE, BEAM_LENGTH, BTN, DT, LAMP_RADIUS, T, THROW_RANGE, TILE, ambientRadius, angleDiff, awake, clamp, currentObstacle, dist, gustAt, moveEnv,
-  playerMode, playerSpeed, stepBody, tideAt, throwTarget, type Body, type Cmd, type GameEvent, type GameView, type PingKind, type PlayerState, type Pt,
+  BEAM_HALF_ANGLE, BEAM_LENGTH, BTN, DT, LAMP_RADIUS, T, THROW_RANGE, TILE, ambientRadius, angleDiff, awake, clamp, currentObstacle, dist, gustAt, hunter, isLit, moveEnv,
+  playerMode, playerSpeed, stepBody, tideAt, throwTarget, watches, type Body, type Cmd, type GameEvent, type GameView, type PingKind, type PlayerState, type Pt, type ShadowState,
 } from '@lantern/shared';
 import { seeded } from '@/art/brush';
 import { PALETTES, ROLE } from '@/art/palettes';
@@ -42,6 +42,7 @@ interface Snap { t: number; p: Map<number, [number, number]>; l: [number, number
 interface Ping { x: number; y: number; kind: PingKind; by: number; t: number }
 interface Emoted { by: number; key: string; t: number }
 
+export const throwArc = (total: number, k: number): number => 14 + Math.sin(Math.min(1, Math.max(0, k)) * Math.PI) * Math.min(120, 34 + total * 0.24);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export class PlayScene extends Phaser.Scene {
@@ -83,6 +84,8 @@ export class PlayScene extends Phaser.Scene {
   private boss!: Phaser.GameObjects.Image;
   private blaze!: Phaser.GameObjects.Image;
   private props: Phaser.GameObjects.Image[] = [];
+  /** Tall scenery that may stand between a keeper and the eye. */
+  private cover: Phaser.GameObjects.Image[] = [];
   private tides: Phaser.GameObjects.Image[] = [];
   private gfx!: Phaser.GameObjects.Graphics;
   private over!: Phaser.GameObjects.Graphics;
@@ -101,6 +104,19 @@ export class PlayScene extends Phaser.Scene {
   private lastHint = '';
   private calm = false;
   private bellAt = 0;
+  /** 0..1 while Tallow walks. */
+  hush = 0;
+  /** When the last sudden fright began, for the HUD. */
+  frightAt = -1e9;
+  private masks = new Map<number, { img: Phaser.GameObjects.Image; grey: Phaser.GameObjects.Image }>();
+  private tallow!: Phaser.GameObjects.Image;
+  private puddles: Phaser.GameObjects.Image[] = [];
+  private grips = new Map<number, Phaser.GameObjects.Image>();
+  private tall: { img: Phaser.GameObjects.Image; half: number; h: number }[] = [];
+  private flight: { x: number; y: number; trail: { x: number; y: number; t: number }[] } | null = null;
+  private bounce = 0;
+  private heartAt = 0;
+  private whisperAt = 0;
 
   constructor() {
     super('play');
@@ -141,6 +157,8 @@ export class PlayScene extends Phaser.Scene {
       this.actors.set(p.id, { img, grey, shade, husk, item, x: p.x, y: p.y, px: p.x, py: p.y, walk: 0, squash: 0, flip: false, view: 'front', stepAt: 0 });
     }
     this.lantern = this.img(`lantern_plain`, g.lantern.x, g.lantern.y);
+    this.tallow = this.img('tallow0', 0, 0).setVisible(false);
+    for (const p of g.players) this.grips.set(p.id, this.img('hands0', 0, 0).setVisible(false));
     this.boss = this.img('boss0', g.boss.x, g.boss.y).setVisible(false);
     this.gfx = this.add.graphics().setDepth(-400);
     this.over = this.add.graphics().setDepth(90_000);
@@ -209,7 +227,11 @@ export class PlayScene extends Phaser.Scene {
         const py = y + 18 + (rn() - 0.5) * 12;
         if (hides) {
           if (rn() < 0.62) this.props.push(this.img(`f${n}`, px, py).setScale(this.sheet.get(`f${n}`)!.scale * (0.75 + rn() * 0.35)).setFlipX(rn() < 0.5));
-        } else this.props.push(this.img(`w${n}`, px, py).setScale(this.sheet.get(`w${n}`)!.scale * (0.8 + rn() * 0.4)).setFlipX(rn() < 0.5));
+        } else {
+          const o = this.img(`w${n}`, px, py).setScale(this.sheet.get(`w${n}`)!.scale * (0.8 + rn() * 0.4)).setFlipX(rn() < 0.5);
+          this.props.push(o);
+          this.cover.push(o);
+        }
       }
     if (lv.region === 'library') {
       const S = 0.25;
@@ -255,10 +277,12 @@ export class PlayScene extends Phaser.Scene {
     this.img('lamp', lv.start.x, lv.start.y - 58);
     lv.bossStations.forEach((s, i) => {
       const m = this.img(lv.boss === 'eel' ? 'bell' : 'mirror', s.x, s.y - (lv.boss === 'eel' ? 12 : 0));
+      this.tall.push({ img: m, half: 32, h: 80 });
       if (lv.boss === 'moth') this.mirrors.push({ img: m, o: -1 - i });
     });
     this.blaze = this.img('blaze0', lv.beacon.x, lv.beacon.y - 112, lv.beacon.y - 1).setVisible(false);
-    this.img('beacon', lv.beacon.x, lv.beacon.y);
+    this.tall.push({ img: this.img('beacon', lv.beacon.x, lv.beacon.y), half: 62, h: 190 });
+    for (const t of lv.traps) this.puddles.push(this.img('puddle', t.x, t.y, -470).setVisible(false));
     this.view.pickups.forEach((k) => {
       const kind = k.kind === 'plank' ? (lv.obstacles[lv.pickups[k.i].section]?.kind === 'bridge' ? 'plank' : 'shard') : k.kind;
       this.items.push(this.img(kind, k.x, k.y).setVisible(false));
@@ -274,6 +298,11 @@ export class PlayScene extends Phaser.Scene {
     this.cameras.main.setZoom(this.cam.zoom);
   }
 
+  /** Is anyone holding Tallow still by looking at him? */
+  watched(): boolean {
+    const s = hunter(this.view);
+    return !!s && (s.mode === 'watched' || this.view.players.some((p) => watches(p, s)));
+  }
   get remote(): boolean {
     return this.b.source.remote;
   }
@@ -298,7 +327,7 @@ export class PlayScene extends Phaser.Scene {
       this.pred = { x: me.x, y: me.y, vx: me.vx, vy: me.vy };
       return;
     }
-    const can = !me.grab && g.phase === 'play' && me.connected && !me.bot;
+    const can = !me.grab && !me.held && g.phase === 'play' && me.connected && !me.bot;
     if (!can) {
       this.predicting = false;
       return;
@@ -418,10 +447,13 @@ export class PlayScene extends Phaser.Scene {
       }
       this.drawActor(p, at, t, dt);
     }
+    this.gfx.clear();
+    this.over.clear();
     this.drawLantern(s, t);
     this.drawWorld(s, t, dt);
     this.drawShadows(pos, t, dt);
     this.drawBoss(s, t);
+    this.dread(pos, t, dt);
     this.look(dt, t);
     this.finish(t, dt);
 
@@ -465,6 +497,7 @@ export class PlayScene extends Phaser.Scene {
     a.squash *= Math.exp(-dt * 9);
     const hidden = !p.connected;
     if (p.wisp) {
+      this.grips.get(p.id)!.setVisible(false);
       this.swap(a.img, 'wisp');
       const f = this.sheet.get('wisp')!;
       a.img.setPosition(at.x, at.y - 18 + Math.sin(t * 3 + p.id) * 6).setScale(f.scale * (1 + Math.sin(t * 6) * 0.05), f.scale).setFlipX(vx < 0).setAlpha(0.85).setDepth(at.y + 60);
@@ -475,6 +508,12 @@ export class PlayScene extends Phaser.Scene {
       a.shade.setVisible(false);
       return;
     }
+    const grip = this.grips.get(p.id)!;
+    grip.setVisible(p.held !== 0);
+    if (p.held) {
+      this.swap(grip, `hands${Math.floor(t * 9) % FRAMES}`);
+      grip.setPosition(at.x + Math.sin(t * 31) * 1.5, at.y + 12).setDepth(at.y + 0.5);
+    }
     a.husk.setVisible(false);
     a.shade.setVisible(true).setPosition(at.x, at.y + 2);
     const key = `k_${p.role}_${a.view}_${moving ? Math.floor(a.walk * FRAMES) % FRAMES : 0}`;
@@ -483,7 +522,7 @@ export class PlayScene extends Phaser.Scene {
     const f = this.sheet.get(key)!;
     const bob = moving ? Math.abs(Math.sin(a.walk * Math.PI * 2)) * 3 : 0;
     const breathe = moving ? 0 : Math.sin(t * 2.3 + p.id) * 0.012;
-    const lean = this.calm ? 0 : clamp(vx / 1500, -0.13, 0.13);
+    const lean = (this.calm ? 0 : clamp(vx / 1500, -0.13, 0.13)) + (p.held ? Math.sin(t * 24) * 0.09 : 0);
     const sx = f.scale * 0.8 * (1 + a.squash * 0.3 - breathe);
     const sy = f.scale * 0.8 * (1 - a.squash * 0.35 + breathe);
     for (const i of [a.img, a.grey]) i.setPosition(at.x, at.y + 8 - bob).setScale(sx, sy).setFlipX(a.flip).setRotation(lean).setDepth(at.y);
@@ -516,6 +555,8 @@ export class PlayScene extends Phaser.Scene {
     let y: number;
     let lift = 0;
     let depth: number;
+    let spin = Math.sin(t * 2.2) * 0.07;
+    let grow = 1;
     if (l.mode === 'held' && holder) {
       const a = this.actors.get(holder.id)!;
       const side = a.view === 'side' ? (a.flip ? -1 : 1) : 1;
@@ -529,19 +570,60 @@ export class PlayScene extends Phaser.Scene {
       x = lerp(s.a.l[0], s.b.l[0], s.k);
       y = lerp(s.a.l[1], s.b.l[1], s.k);
       if (l.mode === 'air') {
-        const to = g.players.find((p) => p.id === l.to);
-        const d = to ? dist(x, y, to.x, to.y) : 120;
-        lift = 26 + Math.min(60, d * 0.35);
+        // A real arc: rises from the hand, turns over once, and falls toward whoever it is meant for.
+        this.flight ??= { x, y, trail: [] };
+        const fl = this.flight;
+        const gone = dist(fl.x, fl.y, x, y);
+        const total = Math.max(40, gone + dist(x, y, l.tx, l.ty));
+        const k = clamp(gone / total, 0, 1);
+        lift = throwArc(total, k);
+        const dir = l.tx >= fl.x ? 1 : -1;
+        const turn = k * k * (3 - 2 * k);
+        spin = this.calm ? 0 : dir * turn * Math.PI * 2;
+        grow = 1 + Math.sin(k * Math.PI) * 0.3;
+        fl.trail.push({ x, y: y - lift - 16, t });
+        this.gfx.fillStyle(0x17151d, 0.34 - 0.16 * Math.sin(k * Math.PI)).fillEllipse(x, y + 4, 34 - 12 * Math.sin(k * Math.PI), 13 - 4 * Math.sin(k * Math.PI));
+        if (!this.calm) this.sparkFx.emitParticleAt(x, y - lift - 14, 1);
+      } else if (this.flight) {
+        this.flight = null;
+        this.bounce = 1;
+        this.b.sound.play('thud', 1);
+        this.paintFx.explode(8, x, y);
       }
+      this.bounce = Math.max(0, this.bounce - this.game.loop.delta / 420);
+      if (l.mode === 'ground' && this.bounce > 0) lift = Math.abs(Math.sin(this.bounce * Math.PI * 2)) * 16 * this.bounce;
       this.lanternAt.x = x;
       this.lanternAt.y = y;
       depth = y + (l.mode === 'air' ? 200 : 1);
     }
+    if (l.mode === 'held') this.flight = null;
+    this.ribbon(t);
     this.lanternAt.lift = lift;
     const low = clamp(1 - l.fuel / 28, 0, 1);
     const jitter = this.calm ? 0 : Math.sin(t * 31) * 0.02 * (1 + low * 3);
-    this.lantern.setPosition(x, y - lift).setDepth(depth).setScale(f.scale * (0.92 + jitter), f.scale * (0.92 - jitter)).setRotation(l.mode === 'air' ? t * 9 : Math.sin(t * 2.2) * 0.07);
+    this.lantern.setPosition(x, y - lift).setDepth(depth).setScale(f.scale * (0.92 + jitter) * grow, f.scale * (0.92 - jitter) * grow).setRotation(spin);
+    // Warmth: one small ember circles the lantern for every good catch.
+    for (let i = 0; i < g.warmth; i++) {
+      const a = t * 2.1 + (i / g.warmth) * 6.283;
+      this.over.fillStyle(0xff9d3c, 0.95).fillCircle(x + Math.cos(a) * 25, y - lift - 18 + Math.sin(a) * 9, 3.4);
+      this.over.fillStyle(0xfff3c4, 1).fillCircle(x + Math.cos(a) * 25, y - lift - 18 + Math.sin(a) * 9, 1.6);
+    }
     if (!this.calm && Math.random() < 0.05 + low * 0.12) this.sparkFx.emitParticleAt(x, y - lift - 14, 1);
+  }
+
+  /** The streak of warm paint a thrown lantern leaves in the air. */
+  private trail: { x: number; y: number; t: number }[] = [];
+  private ribbon(t: number): void {
+    if (this.flight) this.trail = this.flight.trail;
+    this.trail = this.trail.filter((p) => t - p.t < 0.42);
+    if (this.flight) this.flight.trail = this.trail;
+    for (let i = 1; i < this.trail.length; i++) {
+      const p = this.trail[i - 1];
+      const q = this.trail[i];
+      const k = 1 - (t - q.t) / 0.42;
+      this.over.lineStyle(20 * k, 0xff9d3c, 0.3 * k).lineBetween(p.x, p.y, q.x, q.y);
+      this.over.lineStyle(9 * k, 0xffe39a, 0.75 * k).lineBetween(p.x, p.y, q.x, q.y);
+    }
   }
 
   private drawWorld(s: { a: Snap; b: Snap; k: number }, t: number, dt: number): void {
@@ -569,8 +651,6 @@ export class PlayScene extends Phaser.Scene {
       if (show) im.setPosition(k.x, k.y + Math.sin(t * 2.4 + i) * 3).setDepth(k.y);
     });
 
-    this.gfx.clear();
-    this.over.clear();
     for (const m of this.pads) {
       const d = lv.obstacles[m.o];
       const o = g.obstacles[m.o];
@@ -684,15 +764,17 @@ export class PlayScene extends Phaser.Scene {
   private drawShadows(pos: (m: 's', id: number, fb: Pt) => Pt, t: number, dt: number): void {
     const seen = new Set<number>();
     for (const s of this.view.shadows) {
+      if (s.kind === 'tallow' || (s.kind === 'mimic' && this.mask(s, pos, t))) continue;
       seen.add(s.id);
       const p = pos('s', s.id, s);
       let im = this.shades.get(s.id);
       if (!im) {
-        im = this.img(`s_${s.kind}_0`, p.x, p.y).setAlpha(0);
+        im = this.img('s_stalker_0', p.x, p.y).setAlpha(0);
         this.shades.set(s.id, im);
       }
-      this.swap(im, `s_${s.kind}_${Math.floor(t * 7 + s.id) % FRAMES}`);
-      const f = this.sheet.get(`s_${s.kind}_0`)!;
+      const look = s.kind === 'snuffer' ? 'snuffer' : 'stalker';
+      this.swap(im, `s_${look}_${Math.floor(t * 7 + s.id) % FRAMES}`);
+      const f = this.sheet.get(`s_${look}_0`)!;
       const wind = s.mode === 'windup' ? 1 + Math.sin(t * 34) * 0.07 + 0.22 : 1;
       const stretch = s.mode === 'lunge' ? 1.22 : 1;
       im.setPosition(p.x, p.y - 12).setDepth(p.y + 20).setScale(f.scale * wind * stretch, (f.scale * wind) / stretch).setFlipX(Math.cos(s.a) < 0);
@@ -704,6 +786,90 @@ export class PlayScene extends Phaser.Scene {
         im.destroy();
         this.shades.delete(id);
       }
+  }
+
+  /** Draws a false friend as the keeper it copies. Returns false once it has shown itself. */
+  private mask(s: ShadowState, pos: (m: 's', id: number, fb: Pt) => Pt, t: number): boolean {
+    const who = this.view.players.find((p) => p.id === s.skin);
+    const shown = !who || s.mode === 'flee' || s.mode === 'stun' || this.view.players.some((p) => p.held === s.id);
+    let m = this.masks.get(s.id);
+    if (shown) {
+      m?.img.destroy();
+      m?.grey.destroy();
+      this.masks.delete(s.id);
+      return false;
+    }
+    const p = pos('s', s.id, s);
+    if (!m) this.masks.set(s.id, (m = { img: this.img(`k_${who.role}_front_0`, p.x, p.y), grey: this.img(`k_${who.role}_front_0`, p.x, p.y).setTintFill(0x6a6872) }));
+    const left = Math.cos(s.a) < 0;
+    const view = Math.abs(Math.cos(s.a)) > 0.6 ? 'side' : Math.sin(s.a) < 0 ? 'back' : 'front';
+    const key = `k_${who.role}_${view}_${Math.floor(t * 5.2) % FRAMES}`;
+    const f = this.sheet.get(key)!;
+    for (const i of [m.img, m.grey]) {
+      this.swap(i, key);
+      // It walks a little too smoothly, and the light never brings its colour back.
+      i.setPosition(p.x, p.y + 8).setScale(f.scale * 0.8).setFlipX(view === 'side' && left).setDepth(p.y);
+    }
+    m.grey.setAlpha(0.82).setDepth(p.y + 0.1);
+    return true;
+  }
+
+  /** Puddles, Tallow, and everything the dark does to the nerves. */
+  private dread(pos: (m: 's', id: number, fb: Pt) => Pt, t: number, dt: number): void {
+    const g = this.view;
+    const me = this.me();
+    const a = this.actors.get(me.id)!;
+    const gentle = getSettings().scares === 'gentle' || this.calm;
+    g.traps.forEach((q, i) => {
+      const lit = isLit(g, q.x, q.y);
+      this.puddles[i]?.setVisible(q.cool <= 0).setAlpha(lit || q.seen ? 1 : 0.5).setScale(this.sheet.get('puddle')!.scale * (1 + Math.sin(t * 2 + i) * 0.03));
+      if (q.seen && q.cool <= 0) this.over.lineStyle(2.5, 0xffc4d8, 0.9).strokeEllipse(q.x, q.y, 74 + Math.sin(t * 5) * 4, 42);
+    });
+    for (const [id, m] of this.masks)
+      if (!g.shadows.some((s) => s.id === id)) {
+        m.img.destroy();
+        m.grey.destroy();
+        this.masks.delete(id);
+      }
+    // Tall things turn to glass when this keeper stands behind them.
+    for (const o of this.tall) {
+      const behind = a.y < o.img.y && a.y > o.img.y - o.h && Math.abs(a.x - o.img.x) < o.half + 20;
+      o.img.setAlpha(lerp(o.img.alpha, behind ? 0.4 : 1, 1 - Math.exp(-dt * 9)));
+    }
+    // The same goes for trees, shelves and crystal in front of anyone.
+    if (this.game.loop.frame % 3 === 0)
+      for (const o of this.cover) {
+        if (!o.visible) continue;
+        const h = o.displayHeight * o.originY;
+        const w = o.displayWidth * 0.36;
+        let hides = false;
+        for (const q of this.actors.values()) if (q.y < o.y && q.y > o.y - h + 18 && Math.abs(q.x - o.x) < w) hides = true;
+        o.setAlpha(lerp(o.alpha, hides ? 0.34 : 1, 0.3));
+      }
+    const s = hunter(g);
+    const near = s ? clamp(1 - dist(s.x, s.y, a.x, a.y) / 760, 0, 1) : 0;
+    this.hush = lerp(this.hush, s ? 0.55 + near * 0.45 : 0, 1 - Math.exp(-dt * (s ? 1.4 : 0.8)));
+    this.b.sound.hunt(!!s);
+    this.tallow.setVisible(!!s);
+    if (s) {
+      const p = pos('s', s.id, s);
+      const still = s.mode === 'watched' || s.mode === 'stun' || s.mode === 'windup';
+      const reach = g.players.some((q) => awake(q) && dist(q.x, q.y, s.x, s.y) < 190) && s.mode !== 'windup';
+      if (!still || !this.tallow.visible || s.mode === 'windup') this.swap(this.tallow, `tallow${reach ? 'r' : ''}${still ? 0 : Math.floor(t * 6) % FRAMES}`);
+      const f = this.sheet.get('tallow0')!;
+      const tremble = s.mode === 'watched' && !this.calm ? Math.sin(t * 47) * (0.6 + (1 - s.hp) * 3) : 0;
+      this.tallow.setPosition(p.x + tremble, p.y + 10).setDepth(p.y).setFlipX(Math.cos(s.a) < 0).setScale(f.scale * 1.05).setAlpha(lerp(this.tallow.alpha, s.mode === 'windup' ? 0.55 : 1, 1 - Math.exp(-dt * 2)));
+      this.gfx.fillStyle(0x0a0910, 0.5).fillEllipse(p.x, p.y + 6, 74, 24);
+      const gap = lerp(1.15, 0.42, near);
+      if (t - this.heartAt > gap) {
+        this.heartAt = t;
+        this.b.sound.play('heart', 0.35 + near * 0.65);
+      }
+      if (t - this.whisperAt > 5.5 && s.mode === 'prowl') {
+        this.whisperAt = t;
+        this.b.sound.play('whisper', gentle ? 0.4 : 0.9);
+      }
+    } else this.tallow.setAlpha(0);
   }
 
   private drawBoss(s: { a: Snap; b: Snap; k: number }, t: number): void {
@@ -811,15 +977,15 @@ export class PlayScene extends Phaser.Scene {
     u.beam = l.beam && g.phase === 'play' ? [L.x, L.y - 12, l.aim, BEAM_LENGTH] : [0, 0, 0, 0];
     u.beamHalf = BEAM_HALF_ANGLE;
     u.lamp = [L.x, L.y - 20, this.radius * 1.05, g.phase === 'lost' ? 0 : 0.9 - low * 0.3];
-    const fade = me.wisp ? 0.82 : me.fade;
+    const fade = Math.max(me.wisp ? 0.82 : me.fade, this.hush * 0.34);
     this.fade += ((g.phase === 'won' ? 0 : fade) - this.fade) * (1 - Math.exp(-dt * 4));
     u.fade = this.fade < 0.02 ? 0 : this.fade;
     this.bloom = g.phase === 'won' ? Math.min(1, this.bloom + dt * 0.32) : 0;
     u.bloom = this.bloom;
     u.drain = g.phase === 'lost' ? 0.6 : 0.2;
-    u.lift = getSettings().contrast ? 0.24 : 0.1;
+    u.lift = getSettings().contrast ? 0.24 : 0.1 - this.hush * 0.09;
 
-    this.b.sound.muffle(g.phase === 'won' ? 0 : clamp((fade - 0.12) * 1.1, 0, 0.92));
+    this.b.sound.muffle(g.phase === 'won' ? 0 : clamp(((me.wisp ? 0.82 : me.fade) - 0.12) * 1.1, 0, 0.92));
     const near = g.shadows.some((s) => dist(s.x, s.y, a.x, a.y) < 330) ? 0.35 : 0;
     const boss = g.boss.mode !== 'sleep' && g.boss.mode !== 'gone' ? 1 : 0;
     this.b.sound.tension += (Math.max(near, boss, low * 0.7) - this.b.sound.tension) * dt;
@@ -868,8 +1034,27 @@ export class PlayScene extends Phaser.Scene {
       if (a) a.squash = v;
     };
     switch (e.k) {
-      case 'throw': snd.play('throw', near, pan); squash(e.p, -0.7); break;
-      case 'catch': snd.play('catch', near, pan); squash(e.p, 1); this.sparkFx.explode(16, e.x, e.y - 24); this.cam.shake += 2; if (e.p === this.you) say('You caught the lantern'); break;
+      case 'throw': snd.play('throw', near, pan); squash(e.p, -0.9); this.sparkFx.explode(10, e.x, e.y - 20); break;
+      case 'catch': snd.play('catch', near, pan); squash(e.p, 1); this.sparkFx.explode(16, e.x, e.y - 24); this.ring(e.x, e.y - 8, 70, 0xffd46b); this.cam.shake += 2; if (e.p === this.you) say('You caught the lantern'); break;
+      case 'perfect': snd.play('perfect', 1); this.ring(e.x, e.y - 8, 130, 0xfff3c4); this.paintFx.explode(26, e.x, e.y - 24); say(e.p === this.you ? 'Perfect catch! The flame steadies' : `Perfect catch by ${name(e.p)}`); break;
+      case 'hush': snd.play('hush'); say('The music stops'); break;
+      case 'hushend': say('He is gone. For now'); break;
+      case 'sent': snd.play('sent'); this.paintFx.explode(40, e.x, e.y - 60); this.cam.shake += 8; say('The light sends Tallow away, and the lantern drinks what he dropped'); break;
+      case 'taken':
+        snd.play('taken', e.p === this.you ? 1 : 0.6);
+        this.cam.shake += 16;
+        this.inkFx.explode(50, e.x, e.y - 30);
+        if (e.p === this.you) this.frightAt = this.time.now;
+        say(e.p === this.you ? 'Tallow took your colour' : `Tallow took ${name(e.p)}`);
+        break;
+      case 'grabbed':
+        snd.play('grabbed', near, pan);
+        this.cam.shake += e.p === this.you ? 9 : 3;
+        this.inkFx.explode(22, e.x, e.y - 10);
+        if (e.p === this.you && e.n) this.frightAt = this.time.now;
+        say(e.p === this.you ? (e.n ? 'That was not your friend' : 'Hands! Kick free or call for help') : e.n ? `Something is holding ${name(e.p)}` : `${name(e.p)} is caught in the dark`);
+        break;
+      case 'freed': snd.play('freed', near, pan); squash(e.p, 1); this.paintFx.explode(16, e.x, e.y - 20); if (e.n) say(`${name(e.p)} ${e.p === this.you ? 'are' : 'is'} free`); break;
       case 'pickup': snd.play('pickup', near, pan); squash(e.p, 0.6); break;
       case 'drop': snd.play('drop', near, pan); if (e.p !== this.you) say(`${name(e.p)} set the lantern down`); break;
       case 'drift': snd.play('drift', near, pan); say('Nobody caught it. The lantern drifts back, dimmer'); this.sparkFx.explode(12, e.x, e.y); break;

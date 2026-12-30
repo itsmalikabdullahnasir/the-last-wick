@@ -1,0 +1,41 @@
+// Dev helper: stages each monster in a practice run and photographs it. node monsters.mjs outPrefix [region]
+import { chromium } from '@playwright/test';
+const [, , out, region = 'Ink Forest'] = process.argv;
+const b = await chromium.launch({ channel: 'chromium', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] });
+const p = await (await b.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+p.on('pageerror', (e) => console.log('PAGEERROR', e.stack?.slice(0, 500)));
+p.on('console', (m) => m.type() === 'error' && console.log(m.text().slice(0, 200)));
+await p.goto('http://127.0.0.1:3100/practice?seed=97');
+await p.waitForTimeout(700);
+await p.getByRole('button', { name: region }).click();
+await p.getByRole('button', { name: 'Set out' }).click();
+await p.waitForSelector('.game[data-ready=true]');
+await p.waitForTimeout(2600);
+await p.screenshot({ path: `${out}-intro.png` });
+await p.waitForTimeout(5600);
+const stage = (f, a) => p.evaluate(f, a);
+await stage(() => { window.__lk.source.holdEchoes((c) => ({ ...c, mx: 0, my: 0, btn: 0, aim: window.__aim ?? 0 })); });
+const me = () => stage(() => { const q = window.__lk.source.view.players[0]; return { x: q.x, y: q.y }; });
+await stage(() => { const g = window.__lk.source.view; const a = g.players[0]; g.lantern.mode = 'held'; g.lantern.holder = 0; g.lantern.fuel = 90; g.players[1].x = a.x + 270; g.players[1].y = a.y - 10; g.players[2].x = a.x + 330; g.players[2].y = a.y + 40; g.nextShadow = 1e9; g.nextHunt = 1e9; });
+await p.mouse.move(900, 350); await p.waitForTimeout(500);
+await p.screenshot({ path: `${out}-aim.png` });
+await p.keyboard.press('KeyF');
+for (let i = 0; i < 3; i++) { await p.waitForTimeout(95); await p.screenshot({ path: `${out}-throw${i}.png` }); }
+await p.waitForTimeout(900);
+await stage(() => { const g = window.__lk.source.view; const a = g.players[0]; g.shadows.push({ id: 900, kind: 'tallow', x: a.x + 210, y: a.y + 90, hp: 1, mode: 'windup', tm: 1.5, a: Math.PI, cool: 30, skin: -1 }); });
+await p.waitForTimeout(3000);
+await p.screenshot({ path: `${out}-tallow.png` });
+await p.mouse.move(100, 350); await stage(() => { window.__aim = 0; }); await p.waitForTimeout(300);
+await p.screenshot({ path: `${out}-near.png` });
+for (let i = 0; i < 60; i++) { if (await stage(() => window.__lk.source.view.players[0].wisp || window.__lk.source.view.players.some((q) => q.wisp))) break; await p.waitForTimeout(40); }
+await p.waitForTimeout(110);
+await p.screenshot({ path: `${out}-taken.png` });
+await p.waitForTimeout(5000);
+await stage(() => { const g = window.__lk.source.view; g.players.forEach((q) => { q.wisp = false; q.fade = 0; q.held = 0; }); const a = g.players[0]; const l = g.lantern; l.mode = 'held'; l.holder = 1; l.x = g.players[1].x; l.y = g.players[1].y; g.shadows = [{ id: 901, kind: 'mimic', x: a.x + 130, y: a.y + 95, hp: 1, mode: 'prowl', tm: 0, a: Math.PI, cool: 0.4, skin: 2 }]; g.traps[0].x = g.level.traps[0].x = a.x - 150; g.traps[0].y = g.level.traps[0].y = a.y + 60; g.traps[0].cool = 0; });
+await p.waitForTimeout(700);
+await p.screenshot({ path: `${out}-mimic.png` });
+await stage(() => { const g = window.__lk.source.view; g.shadows = []; g.players[2].x = g.players[0].x + 150; g.players[2].y = g.players[0].y + 20; g.players[2].held = -1; g.lantern.x += 500; g.players[1].x += 330; g.traps[0].x = g.level.traps[0].x = g.players[0].x + 70; g.traps[0].y = g.level.traps[0].y = g.players[0].y + 70; g.traps[0].cool = 0; g.players[2].free = 0.3; g.lantern.fuel = 20; });
+await p.waitForTimeout(350);
+await p.screenshot({ path: `${out}-hands.png` });
+await me();
+await b.close();

@@ -1,7 +1,7 @@
-import { BTN, PLAYER_SPEED, REACH, THROW_RANGE, TILE, clamp, dist, flaskCapacity } from './constants';
+import { BTN, PLAYER_SPEED, WATCH_RANGE, REACH, THROW_RANGE, TILE, clamp, dist, flaskCapacity } from './constants';
 import { T, type Pt } from './level';
 import { tileBlocked, type Mode, type MoveEnv } from './movement';
-import { ambientRadius, awake, currentObstacle, moveEnv, playerMode } from './sim';
+import { ambientRadius, awake, currentObstacle, hunter, moveEnv, playerMode } from './sim';
 import type { Cmd, GameView, PlayerState } from './state';
 
 /** Breadth-first path over the tile grid. Returns waypoints from start to goal, or null. */
@@ -73,12 +73,16 @@ export class Bot {
   private lastY = 0;
   private stuck = 0;
   private waitThrow = 0;
+  private noticed = 0;
+  /** How long the lantern has lain on the ground, in steps. */
+  private lying = 0;
   constructor(readonly slot: number) {}
 
   think(g: GameView): Cmd {
     const me = g.players.find((p) => p.id === this.slot);
     const cmd: Cmd = { seq: ++this.seq, mx: 0, my: 0, aim: me?.aim ?? 0, btn: 0 };
     if (!me || g.phase !== 'play') return cmd;
+    this.lying = g.lantern.mode === 'ground' ? this.lying + 1 : 0;
     const plan = this.plan(g, me);
     cmd.btn = plan.btn;
     if (plan.tap) {
@@ -112,6 +116,13 @@ export class Bot {
     this.lastX = me.x;
     this.lastY = me.y;
     if (plan.aim !== null) cmd.aim = plan.aim;
+    // Eyes on Tallow. One echo does the watching, after a moment to notice him, so people still have to help.
+    const t = hunter(g);
+    if (t && t.mode !== 'windup' && dist(me.x, me.y, t.x, t.y) < WATCH_RANGE) {
+      this.noticed++;
+      const watcher = g.players.filter((p) => awake(p) && !p.held && dist(p.x, p.y, t.x, t.y) < WATCH_RANGE).sort((a, b) => a.id - b.id).at(-1);
+      if (this.noticed > 14 && plan.aim === null && (watcher?.id === me.id || dist(me.x, me.y, t.x, t.y) < 190)) cmd.aim = Math.atan2(t.y - me.y, t.x - me.x);
+    } else this.noticed = 0;
     return cmd;
   }
 
@@ -132,6 +143,7 @@ export class Bot {
     const idle: Plan = { goal: null, stop: 8, btn: 0, aim: null, tap: 0 };
     const l = g.lantern;
     if (me.wisp) return { ...idle, goal: { x: me.hx, y: me.hy }, stop: 30 };
+    if (me.held && l.holder !== me.id) return { ...idle, tap: BTN.ACT };
     if (l.holder === me.id) return this.planHolder(g, me, idle);
     return this.planHelper(g, me, idle);
   }
@@ -142,6 +154,7 @@ export class Bot {
     let bd = range;
     for (const s of g.shadows) {
       const d = dist(s.x, s.y, g.lantern.x, g.lantern.y);
+      if ((s.kind === 'tallow' && (g.lantern.fuel < 45 || s.mode === 'windup')) || (s.kind === 'mimic' && d > 170)) continue;
       const dd = s.mode === 'windup' || s.mode === 'lunge' ? d * 0.4 : d;
       if (dd < bd) {
         bd = dd;
@@ -174,6 +187,17 @@ export class Bot {
       plan.stop = r * 0.5;
       if (dist(me.x, me.y, fallen.hx, fallen.hy) > r * 0.8) return plan;
       defend();
+      return plan;
+    }
+    const caught = others.find((p) => p.held && dist(p.x, p.y, me.x, me.y) < 700);
+    if (caught && !me.held) {
+      plan.goal = { x: caught.x, y: caught.y };
+      plan.stop = 50;
+      if (dist(me.x, me.y, caught.x, caught.y) < 74) plan.btn |= BTN.ACT;
+      if (caught.held > 0) {
+        plan.aim = Math.atan2(caught.y - me.y, caught.x - me.x);
+        plan.btn |= BTN.BEAM;
+      }
       return plan;
     }
     const straggler = others.some((p) => dist(p.x, p.y, me.x, me.y) > r * 1.25 && !p.lit);
@@ -273,9 +297,9 @@ export class Bot {
     const b = g.boss;
     const ar = lv.arena;
     if (b.mode === 'gone' || lv.tutorial) {
-      plan.goal = { x: lv.beacon.x - 40, y: lv.beacon.y };
+      plan.goal = { x: lv.beacon.x - 100, y: lv.beacon.y + 10 };
       plan.stop = 30;
-      if (dist(me.x, me.y, lv.beacon.x, lv.beacon.y) < 110) plan.btn |= BTN.ACT;
+      if (dist(me.x, me.y, lv.beacon.x, lv.beacon.y) < 130) plan.btn |= BTN.ACT;
       return plan;
     }
     if (b.mode === 'sleep') {
@@ -365,9 +389,11 @@ export class Bot {
     if (l.mode === 'ground') {
       const fuelNow = me.flasks > 0 && l.fuel < 60;
       const nearest = [...active].sort((a, b) => dist(a.x, a.y, l.x, l.y) - dist(b.x, b.y, l.x, l.y))[0];
+      // Whoever is closest takes it. If they do not, somebody else soon does.
+      const mine = nearest?.id === me.id || (this.lying > 70 && !me.held && rank === (this.lying > 160 ? 0 : helpers.length - 1));
       const ferry = lifting && dist(o.hx, o.hy, l.x, l.y) > 235;
       if (me.grab && ferry && nearest?.id === me.id) return { ...plan, tap: BTN.ACT };
-      if ((!lifting || ferry || fuelNow || l.fuel < 25) && nearest?.id === me.id && !me.grab) {
+      if ((!lifting || ferry || fuelNow || l.fuel < 25) && mine && !me.grab) {
         plan.goal = l;
         plan.stop = 40;
         if (dl < REACH - 6) plan.tap = BTN.ACT;
@@ -376,6 +402,14 @@ export class Bot {
     }
 
     const committed = (def?.kind === 'plates' || def?.kind === 'bridge') && o.progress > 0.2;
+    const caught = g.players.find((p) => p.held && p.id !== me.id && awake(p) && dist(p.x, p.y, me.x, me.y) < 420);
+    if (caught && !me.grab && me.fade < 0.5 && helpers.filter((p) => !p.held).sort((a, b) => dist(a.x, a.y, caught.x, caught.y) - dist(b.x, b.y, caught.x, caught.y))[0]?.id === me.id) {
+      plan.goal = { x: caught.x, y: caught.y };
+      plan.stop = 44;
+      plan.tap = 0;
+      if (dist(me.x, me.y, caught.x, caught.y) < 72) plan.btn |= BTN.ACT;
+      return plan;
+    }
     if (me.fade > (committed ? 0.88 : 0.55) && !me.lit && !me.grab) {
       plan.goal = l;
       plan.stop = r * 0.4;
@@ -492,10 +526,10 @@ export class Bot {
     const lv = g.level;
     const b = g.boss;
     if (b.mode === 'gone' || lv.tutorial) {
-      const spot = { x: lv.beacon.x - 30, y: lv.beacon.y + (rank % 2 ? 50 : -50) };
+      const spot = { x: lv.beacon.x - 70 + rank * 34, y: lv.beacon.y + 62 };
       plan.goal = spot;
       plan.stop = 24;
-      if (dist(me.x, me.y, lv.beacon.x, lv.beacon.y) < 105) plan.btn |= BTN.ACT;
+      if (dist(me.x, me.y, lv.beacon.x, lv.beacon.y) < 128) plan.btn |= BTN.ACT;
       return plan;
     }
     if (b.mode === 'sleep') return null;

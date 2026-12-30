@@ -6,6 +6,8 @@ export interface Settings {
   motion: 'auto' | 'reduced' | 'full';
   shake: boolean;
   captions: boolean;
+  /** Gentle keeps the monsters but drops the sudden face and loud stings. */
+  scares: 'full' | 'gentle';
   contrast: boolean;
   quality: 'auto' | 'low' | 'high';
   keys: Record<Action, string>;
@@ -16,7 +18,7 @@ export const ACTIONS: { id: Action; label: string }[] = [
   { id: 'drop', label: 'Set lantern down' }, { id: 'wheel', label: 'Signal wheel' },
 ];
 export const DEFAULTS: Settings = {
-  music: 0.6, effects: 0.8, motion: 'auto', shake: true, captions: true, contrast: false, quality: 'auto',
+  music: 0.6, effects: 0.8, motion: 'auto', shake: true, captions: true, scares: 'full', contrast: false, quality: 'auto',
   keys: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', act: 'KeyE', ability: 'Space', throw: 'KeyF', drop: 'KeyX', beam: 'ShiftLeft', wheel: 'KeyQ' },
 };
 const KEY = 'lk.settings.v1';

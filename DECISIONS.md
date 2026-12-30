@@ -21,3 +21,9 @@
 | **Neon `dev` branch for local work** | Test runs never reach the public ledger. |
 | **Called The Last Wick** | The working title, Lantern Keepers, is already used by another game at `lantern-keepers.vercel.app`. The players are still keepers. |
 | **TypeScript 6** | The newest version that `typescript-eslint` supports. |
+| **Tallow is watched, not fought** | A hunter that freezes while looked at gives every player a job the others depend on, and needs no new button: it uses the aim everyone already has. |
+| **He takes one keeper, then leaves** | Being caught must hurt without ending the run. |
+| **A false friend stays grey** | Colour means life everywhere in this game, so the tell needs no explanation. It also has no role mark, which works for colour-blind players. |
+| **Hands grab only outside the light** | The danger follows the central rule. A lit puddle is safe to walk over. |
+| **Warmth gives no free fuel** | Passing back and forth on the spot would otherwise feed the lantern for ever. It widens the light and slows the burn instead. |
+| **A gentle setting for scares** | It keeps the monsters and removes the sudden face and loud stings. Reduced motion does the same. |

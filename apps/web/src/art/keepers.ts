@@ -255,3 +255,86 @@ export function drawBoss(ctx: Ctx, kind: 'stag' | 'eel' | 'moth', phase: number)
     ctx.fill();
   }
 }
+
+const WAX = '#dcd3b4';
+const WAX_DARK = '#6d6473';
+/** Tallow: a keeper of cold wax with a dead wick on his head. Feet at (0,0), about 170 units tall. */
+export function drawTallow(ctx: Ctx, phase: number, reach: boolean): void {
+  const r = seeded(91);
+  const w = Math.sin(phase * 6.283);
+  const D = '#121019';
+  // A coat that never quite reaches the floor.
+  const coat: P[] = [[-13, -118], [-22, -90], [-24, -50], [-31 + w * 3, -8], [-18, -14 + w * 2], [-10 + w * 2, 2], [0, -10], [11 + w * 2, 3], [19, -13 - w * 2], [30 + w * 3, -6], [24, -52], [22, -90], [13, -118]];
+  trace(ctx, coat);
+  ctx.fillStyle = D;
+  ctx.fill();
+  for (const x of [-12, 0, 11]) ink(ctx, [[x * 0.6, -108], [x, -60], [x * 1.5 + w * 2, -14]], 1.6, r, { color: '#4b4658', a: 0.9 });
+  // Wax has run down the collar and set.
+  shape(ctx, [[-17, -122], [-20, -108], [-16, -92], [-12, -104], [-7, -84], [-2, -103], [4, -90], [8, -105], [13, -80], [17, -106], [18, -121], [0, -127]], WAX, r, { line: 2.2, shade: WAX_DARK, blooms: 3 });
+  // Arms that are far too long.
+  for (const s of [-1, 1]) {
+    const hand: P = reach ? [s * 38 + w * 3, -128 - s * w * 4] : [s * 35 + w * 2, -34 + s * w * 3];
+    const elbow: P = reach ? [s * 40, -92] : [s * 33, -78];
+    ink(ctx, [[s * 14, -112], elbow, hand], 9, r, { color: D, taper: false });
+    for (let k = -2; k <= 2; k++) {
+      const a = (reach ? -Math.PI / 2 : Math.PI / 2) + k * 0.3 + s * 0.12;
+      ink(ctx, [hand, [hand[0] + Math.cos(a) * 11, hand[1] + Math.sin(a) * 11], [hand[0] + Math.cos(a + k * 0.09) * 23, hand[1] + Math.sin(a + k * 0.09) * 23]], 3.6, r, { color: WAX, taper: false });
+    }
+  }
+  tallowHead(ctx, 0, -138, 1, w, reach);
+}
+function tallowHead(ctx: Ctx, x: number, y: number, k: number, w: number, open: boolean): void {
+  const r = seeded(17);
+  const q = (pts: P[]) => pts.map(([a, b]) => [x + a * k, y + b * k] as P);
+  shape(ctx, q([[-15, 18], [-17, 0], [-19, -14], [-14, -21], [-7, -17], [-2, -24], [6, -19], [13, -23], [18, -12], [16, 2], [15, 19], [9, 27], [5, 20], [0, 30], [-6, 21], [-11, 26]]), WAX, r, { line: 2.6 * k ** 0.5, shade: WAX_DARK, light: '#fffbe6', blooms: 5 });
+  // Drips.
+  for (const [a, b, l] of [[-12, -8, 13], [11, -9, 19], [3, -14, 8]] as const) ink(ctx, q([[a, b], [a + 0.6, b + l * 0.6], [a, b + l]]), 3.4 * k, r, { color: '#f4eed6', taper: false });
+  for (const s of [-1, 1]) {
+    trace(ctx, blob(x + s * 6.6 * k, y + 1 * k, 4.2 * k, (open ? 7.4 : 6) * k, r, 0.12, 12));
+    ctx.fillStyle = '#0a0910';
+    ctx.fill();
+    ink(ctx, q([[s * 6.6, 6], [s * 7.4, 13], [s * 6.4, 19]]), 2 * k, r, { color: '#0a0910', a: 0.85 });
+    ctx.fillStyle = '#fff6d2';
+    ctx.beginPath();
+    ctx.arc(x + s * 6.6 * k, y + 1.6 * k, 1.15 * k, 0, 6.283);
+    ctx.fill();
+  }
+  trace(ctx, blob(x + 0.5 * k, y + (open ? 16 : 14) * k, (open ? 5.6 : 4) * k, (open ? 7.5 : 1.6) * k, r, 0.1, 12));
+  ctx.fillStyle = '#0a0910';
+  ctx.fill();
+  // The dead wick, and a last thread of smoke.
+  ink(ctx, q([[1, -20], [2, -29], [6, -35]]), 3.6 * k, r, { color: '#17151d', taper: false });
+  ink(ctx, q([[6, -36], [2 + w * 4, -46], [9 - w * 3, -56], [4 + w * 5, -68]]), 2 * k, r, { color: '#b9b3c4', a: 0.6 });
+}
+/** Only his face, large enough to fill a screen for a moment. Centred. */
+export function drawTallowFace(ctx: Ctx): void {
+  tallowHead(ctx, 0, 0, 7, 0.4, true);
+}
+
+/** Hands reaching up out of the ground. Base at (0,0). */
+export function drawHands(ctx: Ctx, phase: number): void {
+  const r = seeded(37);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * 6.283;
+    const x = Math.cos(a) * 21;
+    const y = Math.sin(a) * 9;
+    const h = 28 + (i % 3) * 7 + Math.sin(phase * 6.283 + i * 1.9) * 5;
+    const tx = x * 0.42 + Math.sin(phase * 6.283 + i) * 3;
+    ink(ctx, [[x, y], [x * 1.18, y - h * 0.5], [tx, y - h]], 7.5, r, { color: '#0b0a12', taper: false });
+    for (let k = -1; k <= 1; k++) ink(ctx, [[tx, y - h], [tx + k * 5, y - h - 6], [tx + k * 4 - x * 0.14, y - h - 12]], 3.2, r, { color: '#0b0a12', taper: false });
+  }
+}
+/** A black puddle with fingertips just under the surface. */
+export function drawPuddle(ctx: Ctx): void {
+  const r = seeded(43);
+  trace(ctx, blob(0, 0, 31, 16, r, 0.16, 18));
+  ctx.fillStyle = '#0e0c16';
+  ctx.fill();
+  ink(ctx, [[-20, -4], [-8, -9], [6, -8]], 2, r, { color: '#8d87a5', a: 0.8 });
+  for (const [x, y] of [[-9, 3], [-4, 5], [2, 4], [7, 1]]) {
+    ctx.fillStyle = '#2c2838';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 2.6, 3.6, 0.2, 0, 6.283);
+    ctx.fill();
+  }
+}

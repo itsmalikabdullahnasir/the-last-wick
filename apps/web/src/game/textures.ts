@@ -3,7 +3,7 @@ import { SKINS, type Level, type Region, type Role } from '@lantern/shared';
 import { INK, blob, canvas, ink, mix, poly, rgba, seeded, shape, trace, type Ctx } from '@/art/brush';
 import { paintGround } from '@/art/ground';
 import { EMOTE_ICON, PING_ICON } from '@/art/icons';
-import { drawBoss, drawKeeper, drawLantern, drawMark, drawShadow, type View } from '@/art/keepers';
+import { drawBoss, drawHands, drawKeeper, drawLantern, drawMark, drawPuddle, drawShadow, drawTallow, drawTallowFace, type View } from '@/art/keepers';
 import { PALETTES } from '@/art/palettes';
 import {
   FLOOR_PROPS, WALL_PROPS, drawBeacon, drawBell, drawBlaze, drawBramble, drawCrank, drawFlask, drawHeavy, drawMemory, drawMirror, drawPlank, drawPlate, drawSeal, drawShard, drawSocket,
@@ -86,6 +86,13 @@ export function bake(scene: Phaser.Scene, lv: Level, roles: Role[]): Sheet {
   });
   for (let i = 0; i < 3; i++) add(`bramble${i}`, 90, 74, 1.4, 45, 44, (c) => drawBramble(c, seeded(i * 9 + 2)));
   for (const k of ['stalker', 'snuffer'] as const) for (let f = 0; f < FRAMES; f++) add(`s_${k}_${f}`, 100, 90, 1.5, 50, 42, (c) => drawShadow(c, k, f / FRAMES));
+  for (let f = 0; f < FRAMES; f++) {
+    add(`tallow${f}`, 120, 230, 1.6, 60, 216, (c) => drawTallow(c, f / FRAMES, false));
+    add(`tallowr${f}`, 120, 230, 1.6, 60, 216, (c) => drawTallow(c, f / FRAMES, true));
+    add(`hands${f}`, 80, 80, 1.6, 40, 62, (c) => drawHands(c, f / FRAMES));
+  }
+  add('face', 330, 560, 1, 165, 350, (c) => drawTallowFace(c));
+  add('puddle', 76, 46, 1.6, 38, 23, (c) => drawPuddle(c));
   for (let f = 0; f < 6; f++) add(`boss${f}`, 250, 200, 1.4, 125, 110, (c) => drawBoss(c, lv.boss, f / 6));
   for (const s of SKINS) add(`lantern_${s.id}`, 36, 56, 2, 18, 50, (c) => drawLantern(c, s.color));
   add('lamp', 60, 60, 1.6, 30, 46, (c) => {
