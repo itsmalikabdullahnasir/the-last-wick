@@ -7,6 +7,7 @@ import { campVista } from '@/art/vistas';
 import { RoomClient } from '@/game/room';
 import { guest, saveName, savedHat, savedName, savedSkin, type Profile } from '@/lib/api';
 import { GameShell } from './GameShell';
+import { Hard } from './Hard';
 import { InkBackdrop } from './InkBackdrop';
 import { InkButton, InkLink, InkTitle, RoleMark, TallowMark } from './Ink';
 import { Results } from './Results';
@@ -135,12 +136,15 @@ function Lobby({ client, onLeave }: { client: RoomClient; onLeave: () => void })
           <InkLink className="leave" onClick={onLeave}>Leave</InkLink>
         </header>
 
+        <div className="where">
         <fieldset className="regions" disabled={!host || lobby.countdown !== null}>
           <legend>{host ? 'Where to tonight?' : 'Tonight we walk to'}</legend>
           {REGIONS.map((r: Region) => (
             <button key={r} type="button" data-ink aria-pressed={lobby.region === r} onClick={() => client.region(r)}>{PALETTES[r].name}</button>
           ))}
         </fieldset>
+        <Hard value={lobby.difficulty} onPick={(d) => client.difficulty(d)} locked={!host || lobby.countdown !== null} host={host} />
+        </div>
 
         <ul className="names" aria-label="Keepers here">
           {seats.map((q) => (

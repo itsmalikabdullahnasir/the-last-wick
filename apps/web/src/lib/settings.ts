@@ -1,5 +1,5 @@
 /** Per-device preferences, kept in this browser only. */
-export type Action = 'up' | 'down' | 'left' | 'right' | 'act' | 'ability' | 'throw' | 'drop' | 'beam' | 'wheel' | 'shout' | 'map';
+export type Action = 'up' | 'down' | 'left' | 'right' | 'act' | 'ability' | 'throw' | 'drop' | 'beam' | 'wheel' | 'shout' | 'help' | 'map';
 export interface Settings {
   music: number;
   effects: number;
@@ -15,11 +15,11 @@ export interface Settings {
 export const ACTIONS: { id: Action; label: string }[] = [
   { id: 'up', label: 'Walk up' }, { id: 'left', label: 'Walk left' }, { id: 'down', label: 'Walk down' }, { id: 'right', label: 'Walk right' },
   { id: 'act', label: 'Use / hold' }, { id: 'ability', label: 'Role ability' }, { id: 'throw', label: 'Throw lantern / light candle' }, { id: 'beam', label: 'Focus beam' },
-  { id: 'drop', label: 'Set lantern down' }, { id: 'wheel', label: 'Signal wheel' }, { id: 'shout', label: 'Shout: behind you!' }, { id: 'map', label: 'Map and your job' },
+  { id: 'drop', label: 'Set lantern down' }, { id: 'wheel', label: 'Signal wheel' }, { id: 'help', label: 'Ask for help' }, { id: 'shout', label: 'Shout: behind you!' }, { id: 'map', label: 'Map and your job' },
 ];
 export const DEFAULTS: Settings = {
   music: 0.6, effects: 0.8, motion: 'auto', shake: true, captions: true, scares: 'full', contrast: false, quality: 'auto',
-  keys: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', act: 'KeyE', ability: 'Space', throw: 'KeyF', drop: 'KeyX', beam: 'ShiftLeft', wheel: 'KeyQ', shout: 'KeyB', map: 'KeyM' },
+  keys: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', act: 'KeyE', ability: 'Space', throw: 'KeyF', drop: 'KeyX', beam: 'ShiftLeft', wheel: 'KeyQ', shout: 'KeyB', help: 'KeyH', map: 'KeyM' },
 };
 const KEY = 'lk.settings.v1';
 let cache: Settings | null = null;

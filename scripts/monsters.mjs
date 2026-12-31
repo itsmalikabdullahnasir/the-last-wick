@@ -5,7 +5,7 @@ const b = await chromium.launch({ channel: 'chromium', args: ['--use-angle=d3d11
 const p = await (await b.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
 p.on('pageerror', (e) => console.log('PAGEERROR', e.stack?.slice(0, 500)));
 p.on('console', (m) => m.type() === 'error' && console.log(m.text().slice(0, 200)));
-await p.goto('http://127.0.0.1:3100/practice?seed=97');
+await p.goto(`${process.env.E2E_BASE ?? 'http://127.0.0.1:3100'}/practice?seed=97`);
 await p.waitForTimeout(700);
 await p.getByRole('button', { name: region }).click();
 await p.getByRole('button', { name: 'Set out' }).click();

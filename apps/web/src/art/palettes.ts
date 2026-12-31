@@ -47,6 +47,8 @@ export const PALETTES: Record<Region, Palette> = {
 };
 
 /** Role colours stay distinct for the common kinds of colour blindness, and every role also has its own shape. */
+/** The same colours, bright enough to read as a thin line on black. */
+export const GLOW: Record<Role, string> = { ember: '#ff7a4a', weaver: '#35d6b6', warden: '#79aaff', moth: '#ffc2dc' };
 export const ROLE: Record<Role, { name: string; color: string; dark: string; shape: 'flame' | 'spool' | 'shield' | 'wing'; can: string; ability: string }> = {
   ember: { name: 'Ember', color: '#e2502b', dark: '#7d2016', shape: 'flame', can: 'Carries extra fuel flasks', ability: 'Light torches, or throw fuel from afar' },
   weaver: { name: 'Weaver', color: '#119a83', dark: '#0b4c4a', shape: 'spool', can: 'Works bridge ropes twice as fast', ability: 'Thread a friend, then pull them to you' },

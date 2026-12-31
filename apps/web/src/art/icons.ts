@@ -1,4 +1,4 @@
-import type { Emote, PingKind } from '@lantern/shared';
+import type { Emote, Need, PingKind } from '@lantern/shared';
 
 /** Signal drawings on a 24 x 24 sheet. The wheel (SVG) and the world (canvas) share them. */
 export const PING_ICON: Record<PingKind, { d: string; label: string; color: string }> = {
@@ -9,6 +9,17 @@ export const PING_ICON: Record<PingKind, { d: string; label: string; color: stri
   throw: { label: 'Throw it', color: '#ffd46b', d: 'M3 18 C7 4 15 3 20 10 M20 10 L20 4 M20 10 L14 9 M3 18 L6 21 L8 18 L5 15Z' },
   behind: { label: 'Behind you!', color: '#ff6b4a', d: 'M12 2 C17 2 19 6 18 11 C17 15 15 16 15 19 H9 C9 16 7 15 6 11 C5 6 7 2 12 2Z M9 9 L9 11 M15 9 L15 11 M10 22 H14' },
   wait: { label: 'Wait', color: '#d9cdb4', d: 'M6 2 H18 M6 22 H18 M7 2 C7 8 11 10 12 12 C13 10 17 8 17 2 M7 22 C7 16 11 14 12 12 C13 14 17 16 17 22 M9 20 H15' },
+};
+/** What the call for help says over a keeper, and what friends are told. */
+export const NEED_TEXT: Record<Need, { call: string; told: string }> = {
+  friend: { call: 'Need a friend here!', told: 'needs a friend' },
+  light: { call: 'Bring the light!', told: 'needs the light' },
+  fuel: { call: 'Need fuel!', told: 'needs fuel for the lantern' },
+  loose: { call: 'Get me loose!', told: 'is caught. Pull them free' },
+  revive: { call: 'Bring the light here!', told: 'is a wisp. Bring the light to where they fell' },
+  turn: { call: 'Turn it round!', told: 'needs it to look the other way' },
+  behind: { call: 'Get behind it!', told: 'says: get behind it' },
+  look: { call: 'Look at him!', told: 'says: look at Tallow' },
 };
 /** Marks on the reading stones: four shapes nobody can mix up when shouting. */
 export const GLYPHS = [

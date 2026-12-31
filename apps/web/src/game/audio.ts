@@ -7,7 +7,7 @@ export type { Scene } from './score';
 export type Fx =
   | 'throw' | 'catch' | 'pickup' | 'drop' | 'feed' | 'refuse' | 'wisp' | 'revive' | 'solved' | 'banish' | 'lunge' | 'snuff' | 'plank' | 'memory' | 'grab' | 'flask'
   | 'ember' | 'weaver' | 'warden' | 'moth' | 'bosswake' | 'bosshit' | 'bossdaze' | 'bossdown' | 'bosscharge' | 'drift' | 'ping' | 'emote' | 'won' | 'lost' | 'bell' | 'ui' | 'hush' | 'heart' | 'whisper' | 'taken' | 'grabbed' | 'freed' | 'perfect' | 'sent' | 'thud' | 'chase' | 'escaped' | 'dragged' | 'unmask' | 'flash' | 'strike' | 'blackout' | 'croak' | 'breath' | 'boon' | 'press' | 'wrong' | 'chime' | 'haunt' | 'flame' | 'shout' | 'slip'
-  | 'paper' | 'thunder' | 'stolen' | 'wonback' | 'quake' | 'candle' | 'candleout' | 'torch' | 'piece' | 'tumble' | 'splash' | 'lever' | 'stone' | 'door' | 'doorshut' | 'wheelstop' | 'wheelgo' | 'yank' | 'sign' | 'grip' | 'row' | 'gutter' | 'combo' | 'guardwake' | 'guardhit' | 'guardroar' | 'camp';
+  | 'paper' | 'thunder' | 'stolen' | 'wonback' | 'quake' | 'candle' | 'candleout' | 'torch' | 'piece' | 'tumble' | 'splash' | 'lever' | 'stone' | 'door' | 'doorshut' | 'wheelstop' | 'wheelgo' | 'yank' | 'sign' | 'grip' | 'row' | 'gutter' | 'combo' | 'guardwake' | 'guardhit' | 'guardroar' | 'camp' | 'pop' | 'sweet' | 'nope' | 'ask';
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const LAYERS: Layer[] = ['pad', 'arp', 'lead', 'bass', 'pulse', 'drum', 'hot'];
@@ -591,6 +591,23 @@ export class Sound {
       default: this.hiss(t, 0.05, 0.05 * v, 520 * alt, { q: 0.8, pan }); for (let i = 0; i < 2; i++) this.hiss(t + rand(0.01, 0.06), 0.03, 0.04 * v, rand(2400, 4600), { q: 2, pan });
     }
   }
+  private creakAt = 0;
+  /** One creak after another, higher and quicker as the work gets on. Called every frame while something is being pulled. */
+  creak(v: number, near = 1, endless = false): void {
+    const c = this.ctx;
+    if (!c || c.state !== 'running') return;
+    const t = c.currentTime + 0.005;
+    if (t < this.creakAt) return;
+    this.creakAt = t + (endless ? 0.42 : 0.17 - v * 0.105);
+    if (endless) {
+      this.hit('wood', t, 0.05 * near, rand(0.95, 1.05), this.fx);
+      return this.hiss(t, 0.05, 0.03 * near, 1500, { q: 3 });
+    }
+    const f = 170 + v * 330 + rand(-9, 9);
+    this.tone(f, t, 0.075, 0.075 * near, { type: 'sawtooth', to: f * 1.16, cut: 700 + v * 1500 });
+    this.hiss(t, 0.045, 0.07 * near, 520 + v * 1500, { q: 7 });
+    if (Math.random() < 0.4) this.hit('wood', t, 0.06 * near, 0.6 + v * 0.7, this.fx);
+  }
   /** `near` 0..1 is how close it is; `pan` -1..1 is where. */
   play(name: Fx, near = 1, pan = 0): void {
     const c = this.ctx;
@@ -631,6 +648,10 @@ export class Sound {
       case 'refuse': drum('wood', 0.2, 0.7); return drum('wood', 0.16, 0.6, 0.09);
       case 'plank': drum('wood', 0.5, 0.75); drum('frame', 0.28, 1.2); return void air(0.09, 0.14, 1300);
       case 'memory': this.duck(t, 1.6, 0.45); run('box', [69, 73, 76, 81, 85, 88], 0.12, 0.22, 1.6); return chord('choir', [57, 64, 69], 1.6, 0.08, 0.5);
+      case 'pop': sine(330, 0.1, 0.3, { to: 980 }); drum('wood', 0.42, 1.25); air(0.05, 0.16, 2600, { q: 1.4 }); return run('box', [81, 88], 0.05, 0.17, 0.45, 0.04);
+      case 'sweet': sine(440, 0.09, 0.24, { to: 1300 }); drum('frame', 0.3, 1.6); return run('box', [76, 81, 85, 88, 93], 0.04, 0.22, 0.8, 0.03);
+      case 'nope': drum('wood', 0.26, 0.62); return drum('wood', 0.2, 0.52, 0.1);
+      case 'ask': run('flute', [76, 81], 0.13, 0.2, 0.22); return run('box', [76, 81, 81], 0.13, 0.2, 0.3);
       case 'grab': return void air(0.2, 0.2, 340, { to: 170 });
       case 'wisp': air(1.4, 0.14, 2600, { to: 300, attack: 0.1 }); [76, 72, 69].forEach((n, i) => this.note('flute', key(n), t + i * 0.2, 0.5, 0.15 * v, { to: key(n) - 1.5, release: 0.6, pan })); return void sine(110, 1.4, 0.2, { to: 46 });
       case 'revive': air(0.9, 0.18, 600, { to: 4200, attack: 0.5 }); both([57, 64, 69, 73, 76, 81], 0.07, 0.2); return chord('strings', [57, 64, 69, 73], 1.1, 0.08, 0.3);

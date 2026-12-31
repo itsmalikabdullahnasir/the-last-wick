@@ -100,6 +100,7 @@ test('a network that blocks the game server still gets in, and the relay renews 
 
 test('a run can be lost, and says why', async ({ browser }) => {
   const pt = await party(browser, 2, 'Drowned Library');
+  await pt.pages[0].getByRole('button', { name: 'Nightmare' }).click();
   await setOut(pt);
   // Both choose a place, then walk off into the dark without the lantern, every time the fire calls them back.
   for (const p of pt.pages) {

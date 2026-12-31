@@ -49,3 +49,11 @@
 | **Instruments are computed once and then played as recordings** | Building every note live was too much work for slow computers. |
 | **Every effect is tuned to the region's key** | Catches, doors and bells sound like part of the music instead of on top of it. |
 | **An alarm stands behind the lobby countdown** | Once in several hundred local starts the countdown stopped for good. Timers do not survive a restart of the room, and people in a lobby send nothing that would wake it. The alarm does. |
+| **One list says what can be held, how far it is and who is at it** | Players could not tell whether holding did anything. The rules, the key, the circle on the thing and the friends' screens all read `hold.ts`, so they cannot disagree, and a test walks through whole nights to check it. |
+| **The circle runs a little ahead of the server** | It leads by one round trip, so the bright part is hit when it looks hit, also on a slow line. |
+| **Letting go drains slowly** | A slip or a scare should cost a moment, not all the work. |
+| **Letting go in the bright part is only a bonus** | Holding to the end always works. Nobody has to be good at timing to win. |
+| **More hands are quicker, but never twice as quick** | Helping is always worth it, and splitting up still makes sense. |
+| **The help key chooses the words** | In a scare nobody reads a menu. The game knows who is caught, in the dark or out of fuel. |
+| **Normal is easier than the game used to be, and the old night is called Nightmare** | All six real games so far were lost. Pairs of bots that react late and wander won 2 of 10 nights on Nightmare. On Normal they won 7 of 10, and the other three ran out of the 40 minutes allowed instead of losing. |
+| **The Gatekeeper stays dizzy for a moment after a pin on Story and Normal** | Slow teams got stuck there: it turned round before they were behind it again. |

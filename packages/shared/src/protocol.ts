@@ -1,5 +1,5 @@
 import {
-  BTN_MASK, EMOTES, PINGS, PROTOCOL_VERSION, REGIONS, ROLES, clamp, type Emote, type PingKind, type Region, type Role,
+  BTN_MASK, DIFFICULTIES, EMOTES, NEEDS, PINGS, PROTOCOL_VERSION, REGIONS, ROLES, clamp, type Difficulty, type Emote, type PingKind, type Region, type Role,
 } from './constants';
 import { FLAMES } from './boons';
 import type { Level } from './level';
@@ -15,9 +15,11 @@ export type ClientMsg =
   | { t: 'skin'; skin: string }
   | { t: 'ready'; ready: boolean }
   | { t: 'region'; region: Region }
+  | { t: 'difficulty'; difficulty: Difficulty }
   | { t: 'in'; c: Cmd[] }
   | { t: 'ping'; kind: PingKind; x: number; y: number }
   | { t: 'emote'; e: Emote }
+  | { t: 'need' }
   | { t: 'vote'; i: number }
   | { t: 'site'; i: number }
   | { t: 'hat'; hat: string }
@@ -67,6 +69,10 @@ export function parseClient(raw: unknown): ClientMsg | null {
       return typeof m.skin === 'string' && /^[a-z]{1,16}$/.test(m.skin) ? { t: 'skin', skin: m.skin } : null;
     case 'region':
       return oneOf(REGIONS, m.region) ? { t: 'region', region: m.region } : null;
+    case 'difficulty':
+      return oneOf(DIFFICULTIES, m.difficulty) ? { t: 'difficulty', difficulty: m.difficulty } : null;
+    case 'need':
+      return { t: 'need' };
     case 'ready':
       return typeof m.ready === 'boolean' ? { t: 'ready', ready: m.ready } : null;
     case 'in': {
@@ -118,13 +124,13 @@ export function unpackCmd(a: number[]): Cmd {
 /* ---------- server to client ---------- */
 
 export interface LobbySeat { id: number; name: string; role: Role; ready: boolean; connected: boolean; skin: string; hat: string; host: boolean; /** Plays Tallow in this round. */ tallow: boolean }
-export interface LobbyInfo { code: string; phase: 'lobby' | 'play' | 'over'; region: Region; seats: LobbySeat[]; countdown: number | null }
+export interface LobbyInfo { code: string; phase: 'lobby' | 'play' | 'over'; region: Region; difficulty: Difficulty; seats: LobbySeat[]; countdown: number | null }
 export type ErrorCode = 'full' | 'running' | 'missing' | 'version' | 'token' | 'rate' | 'bad';
 export type SaveState = 'saved' | 'failed' | 'off';
 export type ServerMsg =
   | { t: 'welcome'; you: number; rk: string; lobby: LobbyInfo; playing: boolean }
   | { t: 'lobby'; lobby: LobbyInfo }
-  | { t: 'start'; region: Region; seed: number; n: number; seats: { id: number; name: string; role: Role; skin: string; hat: string }[]; hunter: { id: number; name: string } | null }
+  | { t: 'start'; region: Region; difficulty: Difficulty; seed: number; n: number; seats: { id: number; name: string; role: Role; skin: string; hat: string }[]; hunter: { id: number; name: string } | null }
   | { t: 's'; d: Snapshot }
   | { t: 'over'; result: RunResult; why: LossReason; players: { id: number; name: string; role: Role; skin: string; hat: string; stats: PlayerState['stats'] }[]; hunter: { id: number; name: string; caught: number } | null; save: SaveState; runId: string }
   | { t: 'err'; code: ErrorCode }
@@ -192,7 +198,7 @@ export function encodeSnapshot(g: GameState, full: boolean): Snapshot {
     p: g.players.map((p) => [
       p.id, r1(p.x), r1(p.y), r1(p.vx), r1(p.vy), r0(p.aim * 100), pct(p.fade),
       (p.wisp ? F.WISP : 0) | (p.plank ? F.PLANK : 0) | (p.grab ? F.GRAB : 0) | (p.lit ? F.LIT : 0) | (p.acting ? F.ACT : 0) | (p.connected ? F.CONN : 0) | (p.bot ? F.BOT : 0),
-      p.flasks, r0(p.hx), r0(p.hy), pct(p.revive), r1(p.shield), p.thread, r1(p.cd), p.seq, p.held, pct(p.free), r1(p.dash), r1(p.candle), p.site, p.ride,
+      p.flasks, r0(p.hx), r0(p.hy), pct(p.revive), r1(p.shield), p.thread, r1(p.cd), p.seq, p.held, pct(p.free), r1(p.dash), r1(p.candle), p.site, p.ride, p.needT > 0 ? NEEDS.indexOf(p.need) + 1 : 0,
     ]),
     l: [r1(l.x), r1(l.y), r1(l.fuel), l.holder, LMODES.indexOf(l.mode), l.beam ? 1 : 0, r0(l.aim * 100), l.to, r0(l.tx), r0(l.ty), g.warmth],
     sh: g.shadows.map((q) => [q.id, KINDS.indexOf(q.kind), r0(q.x), r0(q.y), pct(Math.max(0, q.hp)), SMODES.indexOf(q.mode), r0(q.a * 100), q.skin, r1(Math.max(0, q.cool)), PLANS.indexOf(q.plan), r1(Math.max(0, q.tm))]),
@@ -210,7 +216,7 @@ export function encodeSnapshot(g: GameState, full: boolean): Snapshot {
   if (live.length) s.si = live.map((q) => { const v = g.sites[q.i]; return [q.i, v.done ? 1 : 0, v.on, r0(v.a * 100), pct(v.p), v.step, r1(v.x), r1(v.y)]; });
   if (cur >= 0 && g.level.obstacles[cur].kind === 'guard') {
     const o = g.obstacles[cur];
-    s.gd = [cur, r1(o.hx), r1(o.hy), r0(o.ma * 100), pct(o.progress), o.fed ? 1 : 0, r1(Math.max(0, (o.rung[0] ?? 0) - g.t)), o.on[0] ? 1 : 0];
+    s.gd = [cur, r1(o.hx), r1(o.hy), r0(o.ma * 100), pct(o.progress), o.fed ? 1 : 0, r1(Math.max(0, (o.rung[0] ?? 0) - g.t)), o.on[0] ? 1 : 0, pct(o.rung[1] > 0 ? o.rung[1] : 0)];
   }
   if (g.vote) s.v = [r1(Math.max(0, g.vote.t)), ...g.vote.opts, ...Object.entries(g.vote.picks).flatMap(([k, v]) => [Number(k), v])];
   const h = g.hunter;
@@ -262,6 +268,8 @@ export function applySnapshot(v: GameView, s: Snapshot): void {
     p.candle = a[19];
     p.site = a[20];
     p.ride = a[21];
+    p.needT = a[22] ? 1 : 0;
+    if (a[22]) p.need = NEEDS[a[22] - 1];
   }
   const l = v.lantern;
   [l.x, l.y, l.fuel, l.holder] = s.l;
@@ -344,6 +352,7 @@ export function applySnapshot(v: GameView, s: Snapshot): void {
       Object.assign(o, { hx: s.gd[1], hy: s.gd[2], ma: s.gd[3] / 100, progress: s.gd[4] / 200, fed: s.gd[5] === 1 });
       o.rung[0] = v.t + s.gd[6];
       o.on[0] = s.gd[7] === 1;
+      o.rung[1] = s.gd[8] / 200;
     }
   }
   s.tr?.forEach((a, i) => {
@@ -368,9 +377,9 @@ export function serializeGame(g: GameState): string {
   const { level, ...rest } = g;
   return JSON.stringify({ ...rest, n: level.n, paint: [] });
 }
-export function reviveGame(json: string, make: (region: Region, seed: number, n: number) => Level): GameState {
+export function reviveGame(json: string, make: (region: Region, seed: number, n: number, difficulty: Difficulty) => Level): GameState {
   const { n, ...rest } = JSON.parse(json) as Omit<GameState, 'level'> & { n: number };
-  return { ...rest, level: make(rest.region, rest.seed, n) };
+  return { ...rest, level: make(rest.region, rest.seed, n, rest.difficulty) };
 }
 
 /** Token bucket: a steady rate with a small allowance for bursts. */

@@ -19,7 +19,7 @@ export default defineConfig({
   webServer: local
     ? [
         { command: 'pnpm --filter realtime dev', url: 'http://127.0.0.1:8787/health', reuseExistingServer: true, timeout: 90_000 },
-        { command: process.env.CI ? 'pnpm --filter web start' : 'pnpm --filter web dev', url: 'http://127.0.0.1:3100', reuseExistingServer: true, timeout: 120_000 },
+        { command: process.env.CI ? 'pnpm --filter web start' : 'pnpm --filter web dev', url: base, reuseExistingServer: true, timeout: 120_000 },
       ]
     : undefined,
 });

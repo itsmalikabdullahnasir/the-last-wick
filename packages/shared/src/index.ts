@@ -7,6 +7,7 @@ export * from './movement';
 export * from './state';
 export * from './sim';
 export * from './places';
+export * from './hold';
 export * from './goals';
 export * from './tallow';
 export * from './bot';

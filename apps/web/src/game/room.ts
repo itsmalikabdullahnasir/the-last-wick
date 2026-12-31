@@ -1,6 +1,6 @@
 import {
   PROTOCOL_VERSION, applySnapshot, createGame, packCmd, type Cmd, type Emote, type ErrorCode, type GameEvent, type GameView, type LobbyInfo,
-  type PingKind, type Region, type Role, type ServerMsg,
+  type Difficulty, type PingKind, type Region, type Role, type ServerMsg,
 } from '@lantern/shared';
 import { REALTIME, guest, saveRoute, savedHat, savedName, savedRoute, savedSkin, type Route } from '@/lib/api';
 
@@ -16,6 +16,10 @@ export interface Source {
   /** Called 20 times a second with this keeper's input. Returns true if the server will acknowledge it. */
   tick(cmd: Cmd): boolean;
   ping(kind: PingKind, x: number, y: number): void;
+  /** Puts a mark over this keeper that says what they need. */
+  need(): void;
+  /** Seconds between doing something here and seeing its effect. */
+  lag(): number;
   emote(e: Emote): void;
   /** Chooses one of three gifts at a campfire. */
   vote(option: number): void;
@@ -242,7 +246,7 @@ export class RoomClient implements Source {
         this.set({ lobby: m.lobby, ...(this.state.status === 'over' && m.lobby.phase === 'lobby' && this.wantLobby ? { status: 'lobby', over: null } : {}) });
         break;
       case 'start': {
-        const { level, ...rest } = createGame(m.region, m.seed, m.seats, undefined, m.hunter);
+        const { level, ...rest } = createGame(m.region, m.seed, m.seats, undefined, m.hunter, m.difficulty);
         const fresh = !this.view || this.view.level.seed !== m.seed || this.view.level.region !== m.region;
         this.view = { ...rest, level };
         this.batch = [];
@@ -303,6 +307,13 @@ export class RoomClient implements Source {
   ping(kind: PingKind, x: number, y: number): void {
     this.send({ t: 'ping', kind, x: Math.round(x), y: Math.round(y) });
   }
+  need(): void {
+    this.send({ t: 'need' });
+  }
+  lag(): number {
+    // The trip there and back, and the moment a command waits for its turn.
+    return Math.min(0.45, this.state.rtt / 1000 + 0.07);
+  }
   emote(e: Emote): void {
     this.send({ t: 'emote', e });
   }
@@ -326,6 +337,9 @@ export class RoomClient implements Source {
   }
   region(region: Region): void {
     this.send({ t: 'region', region });
+  }
+  difficulty(difficulty: Difficulty): void {
+    this.send({ t: 'difficulty', difficulty });
   }
   name(name: string): void {
     this.send({ t: 'name', name });

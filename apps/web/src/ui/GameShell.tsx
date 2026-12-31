@@ -6,12 +6,14 @@ import { PALETTES, ROLE } from '@/art/palettes';
 import { Controls, type Device } from '@/game/controls';
 import { Sound } from '@/game/audio';
 import type { Goal, Hint } from '@/game/hints';
+import type { Face } from '@/game/meter';
 import type { Source } from '@/game/room';
 import type { Running } from '@/game/start';
 import { rememberMemory } from '@/lib/journal';
 import { keyLabel, prefersReducedMotion } from '@/lib/settings';
 import { CampVote, JobCard, PlanMap } from './Campfire';
 import { InkButton, InkTitle } from './Ink';
+import { KeyRing } from './KeyRing';
 import { SettingsPanel, useSettings } from './SettingsPanel';
 import { TouchPad } from './TouchPad';
 
@@ -36,6 +38,7 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
   const [controls, setControls] = useState<Controls | null>(null);
   const [device, setDevice] = useState<Device>('keys');
   const [hint, setHint] = useState<Hint | null>(null);
+  const [face, setFace] = useState<Face | null>(null);
   const [goal, setGoal] = useState<Goal | null>(null);
   const [caption, setCaption] = useState<{ text: string; id: number } | null>(null);
   const [wheel, setWheel] = useState(false);
@@ -87,6 +90,12 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
       const who = (t?.mode === 'follow' && v.players.find((p) => p.id === t.skin && p.id !== source.you)) || v.players.filter((p) => p.id !== source.you && !p.wisp).sort((a, b) => dist(a.x, a.y, at.x, at.y) - dist(b.x, b.y, at.x, at.y))[0];
       if (who) source.ping('behind', who.x, who.y);
     };
+    let asked = 0;
+    ctl.onHelp = () => {
+      if (source.view.hunter?.id === source.you || performance.now() - asked < 1200) return;
+      asked = performance.now();
+      source.need();
+    };
     setControls(ctl);
     let dead = false;
     // If the picture has not appeared after a while, build it again; after three tries, say so.
@@ -120,6 +129,7 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
         window.setTimeout(() => !dead && setEpoch((n) => n + 1), 400);
       });
       running.current = run;
+      setFace(run.play.meter.face);
       Object.assign(window, { __lk: { source, play: run.play } });
       cb.current.onReady?.(run);
     })().catch((e: unknown) => {
@@ -183,6 +193,8 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
     setWheel(false);
     const run = running.current;
     if (!run) return;
+    // The petal and the key ask for the same thing.
+    if (k === 'help') return controls!.onHelp?.();
     if ((PINGS as readonly string[]).includes(k)) {
       const c = controls!;
       const a = run.play.actors.get(source.you)!;
@@ -205,8 +217,10 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
   const role = source.view.players.find((p) => p.id === source.you)?.role ?? 'warden';
   const evil = source.view.hunter?.id === source.you;
   const k = settings.keys;
-  const keyName = hint ? { act: keyLabel(k.act), hold: `Hold ${keyLabel(k.act)}`, throw: keyLabel(k.throw), beam: keyLabel(k.beam), ability: keyLabel(k.ability), none: '' }[hint.key] : '';
-  const padName = hint ? { act: 'A', hold: 'Hold A', throw: 'B', beam: 'RT', ability: 'X', none: '' }[hint.key] : '';
+  const keyName = hint ? { act: keyLabel(k.act), hold: keyLabel(k.act), throw: keyLabel(k.throw), beam: keyLabel(k.beam), ability: keyLabel(k.ability), none: keyLabel(k.act) }[hint.key] : '';
+  const padName = hint ? { act: 'A', hold: 'A', throw: 'B', beam: 'RT', ability: 'X', none: 'A' }[hint.key] : '';
+  const verb = hint ? { act: 'Tap', hold: 'Hold', throw: 'Tap', beam: 'Hold', ability: 'Tap', none: '' }[hint.key] : '';
+  const seats = source.view.players;
 
   return (
     <div className="game" data-ready={ready} data-device={device}>
@@ -225,10 +239,14 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
           <p>{goal.text}</p>
         </div>
       )}
-      {hint && ready && !(device === 'touch' && hint.key !== 'none') && (
-        <div className="prompt">{hint.key !== 'none' && <kbd>{device === 'pad' ? padName : keyName}</kbd>}<span>{hint.text}</span></div>
+      {hint && ready && face && device !== 'touch' && (
+        <div className="prompt" data-ring={hint.key !== 'none' || !!hint.no}>
+          {verb && <b>{verb}</b>}
+          {(hint.key !== 'none' || hint.no) && <KeyRing face={face} players={seats} label={device === 'pad' ? padName : keyName} dim={hint.no} />}
+          <span>{hint.text}</span>
+        </div>
       )}
-      {hint && ready && device === 'touch' && hint.key !== 'none' && <div className="prompt touch"><span>{hint.text}</span></div>}
+      {hint && ready && device === 'touch' && <div className={hint.key === 'none' ? 'prompt' : 'prompt touch'}><span>{verb && <b>{verb}. </b>}{hint.text}</span></div>}
       {story && (
         <aside className="story" key={story.id} role="status">
           <h2>{story.title}</h2>
@@ -240,7 +258,7 @@ export function GameShell({ source, region, onEnd, onLeave, notice, intro = true
         {full && ready && <button type="button" className="blotbtn" onClick={() => setMap((m) => !m)} aria-label="Map and your job"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5 L9 3 L15 6 L21 4 V19 L15 21 L9 18 L3 20Z M9 3 V18 M15 6 V21" /></svg></button>}
         <button type="button" className="blotbtn" onClick={() => openPause(true)} aria-label="Pause and options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4 L7.5 20 M16 4 L16.5 20" /></svg></button>
       </div>
-      {controls && device === 'touch' && !pause && <TouchPad controls={controls} role={role} evil={evil} spy={spy} onShout={() => controls.onShout?.()} holding={holding} candle={full} hint={hint} onWheel={() => setWheel((w) => !w)} />}
+      {controls && device === 'touch' && !pause && <TouchPad controls={controls} role={role} evil={evil} spy={spy} onShout={() => controls.onShout?.()} onHelp={() => controls.onHelp?.()} face={face} players={seats} holding={holding} candle={full} hint={hint} onWheel={() => setWheel((w) => !w)} />}
       {device === 'keys' && ready && <KeyStrip holding={holding} role={role} evil={evil} full={full} />}
       {alarm > 0 && <p className="behind" key={alarm} role="alert">Behind you!</p>}
       <CampVote source={source} />
@@ -292,7 +310,7 @@ function KeyStrip({ holding, role, evil, full }: { holding: boolean; role: keyof
     ? [[keyLabel(keys.act), 'Grab somebody close'], [keyLabel(keys.ability), 'Send a shadow'], [`Right click or ${keyLabel(keys.throw)}`, 'Step through the dark']]
     : holding
     ? [['Left click', 'Focus the beam'], [`Right click or ${keyLabel(keys.throw)}`, 'Throw to a friend'], [keyLabel(keys.ability), 'Flash (costs fuel)'], [keyLabel(keys.drop), 'Set it down']]
-    : [[keyLabel(keys.act), 'Use, hold, lift'], [keyLabel(keys.ability), ROLE[role].ability], ...(full ? [[`Right click or ${keyLabel(keys.throw)}`, 'Light a candle'], [keyLabel(keys.map), 'Map and your job']] : []), [keyLabel(keys.shout), 'Shout: behind you!'], [keyLabel(keys.wheel), 'Signal']];
+    : [[keyLabel(keys.act), 'Use: tap or hold'], [keyLabel(keys.ability), ROLE[role].ability], ...(full ? [[`Right click or ${keyLabel(keys.throw)}`, 'Light a candle'], [keyLabel(keys.map), 'Map and your job']] : []), [keyLabel(keys.help), 'Ask for help'], [keyLabel(keys.shout), 'Shout: behind you!'], [keyLabel(keys.wheel), 'Signal']];
   return <ul className="keystrip" aria-label="Controls">{rows.map(([a, b]) => <li key={b}><kbd>{a}</kbd>{b}</li>)}</ul>;
 }
 

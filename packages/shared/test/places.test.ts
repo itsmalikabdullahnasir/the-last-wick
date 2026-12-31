@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BTN, Bot, CANDLE_SECONDS, FUEL_MAX, GOALS, REGIONS, ROLES, ROLE_WEIGHT, SCALE_GOAL, STONE_WEIGHTS, T, TILE, applySnapshot, areaOf, awardsFor, castPlan, createGame, dist, encodeSnapshot, freshStats, goalOf, PLAN_SECONDS, isLit, lanternGlow, moveEnv, pieceLocked, reviveGame, generateLevel, scaleWeight,
+  BTN, Bot, CANDLE_SECONDS, FUEL_MAX, GOALS, REGIONS, ROLES, ROLE_WEIGHT, SCALE_GOAL, STONE_WEIGHTS, T, TILE, applySnapshot, areaOf, awardsFor, castPlan, createGame, dist, encodeSnapshot, freshStats, goalOf, PLAN_SECONDS, isLit, lanternGlow, moveEnv, pieceLocked, reviveGame, generateLevel, levelFor, scaleWeight,
   serializeGame, siteFor, step, stepBody, summarize, surpriseOf, tileAt, tryAgain, undone, type GameState, type ObstacleKind, type Role, type SiteDef, type SiteKind,
 } from '../src/index';
 import { atFire, give, night, put, run, still } from './helpers';
@@ -506,7 +506,7 @@ describe('screens far away', () => {
     const { g, s } = at('raft');
     for (const id of [0, 1]) put(g, id, g.sites[s.i].x, g.sites[s.i].y);
     run(g, 2, (_, q) => ({ my: s.dir, btn: q.players[0].ride ? 0 : BTN.ACT }));
-    const b = reviveGame(serializeGame(g), generateLevel);
+    const b = reviveGame(serializeGame(g), levelFor);
     for (const q of [g, b]) for (let i = 0; i < 100; i++) step(q, () => still({ my: s.dir, mx: 0.2 }));
     expect(serializeGame(b)).toBe(serializeGame(g));
     expect(areaOf(b)!.i).toBe(0);

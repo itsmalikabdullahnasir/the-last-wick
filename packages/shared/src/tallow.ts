@@ -1,6 +1,6 @@
 /** Tallow, in all his moods: watched, following, chasing, dragging, or played by a friend. */
 import {
-  BTN, DRAG_SECONDS, DRAG_SPEED, DT, FOLLOW_SECONDS, FUEL_MAX, HUNT_SECONDS, PLAYER_HALF, TILE, WATCH_HALF, WATCH_RANGE, angleDiff, clamp, dist, rngNext,
+  BTN, EASE, DRAG_SECONDS, DRAG_SPEED, DT, FOLLOW_SECONDS, FUEL_MAX, HUNT_SECONDS, PLAYER_HALF, TILE, WATCH_HALF, WATCH_RANGE, angleDiff, clamp, dist, rngNext,
 } from './constants';
 import type { Pt } from './level';
 import { slide, stepBody } from './movement';
@@ -38,7 +38,7 @@ function go(s: ShadowState, a: number, v: number): void {
 }
 function leave(g: GameState, s: ShadowState, k: 'hushend' | 'sent' | 'spotted' | 'escaped' | 'slip'): void {
   g.shadows = g.shadows.filter((q) => q !== s);
-  g.nextHunt = g.t + (52 + rand(g) * 30) * g.level.omen.hunt;
+  g.nextHunt = g.t + (52 + rand(g) * 30) * g.level.omen.hunt * EASE[g.difficulty].hunt;
   g.events.push({ k, x: s.x, y: s.y });
 }
 

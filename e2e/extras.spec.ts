@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { autopilot, clean, party, readCards, setOut, view, watch } from './kit';
+import type { GameState } from '../packages/shared/src/index';
 
 test('a friend can be Tallow, and drags keepers until the run is finished', async ({ browser }) => {
   test.setTimeout(1_800_000);
@@ -98,6 +99,7 @@ test('Tallow can be played with a thumb, against echoes', async ({ browser }) =>
 
 test('everybody has a job, a secret and a map to choose from', async ({ browser }) => {
   const pt = await party(browser, 2, 'Ink Forest');
+  await pt.pages[0].getByRole('button', { name: 'Nightmare' }).click();
   for (const p of pt.pages) await p.getByRole('button', { name: 'ready' }).click();
   const [a, b] = pt.pages;
   await Promise.all(pt.pages.map((p) => p.waitForSelector('.game[data-ready=true]', { timeout: 60_000 })));
@@ -134,4 +136,61 @@ test('hats: locked ones say how to earn them', async ({ page }) => {
   const hat = page.getByLabel('Hat');
   await expect(hat).toHaveValue('none');
   await expect(hat.locator('option[value=crown]')).toBeDisabled();
+});
+
+test('the host says how hard the night is, and one key asks a friend for help', async ({ browser }) => {
+  const pt = await party(browser, 2, 'Ink Forest');
+  const [a, b] = pt.pages;
+  await expect(a.getByRole('button', { name: 'Normal' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(b.getByRole('button', { name: 'Nightmare' })).toBeHidden();
+  await a.getByRole('button', { name: 'Story' }).click();
+  await expect(b.getByRole('group', { name: 'The night is' })).toContainText('Story');
+  await setOut(pt);
+  for (const p of pt.pages) expect(await p.evaluate(() => window.__lk!.source.view.difficulty)).toBe('story');
+  const need = (p: typeof a) => p.evaluate(() => window.__lk!.source.view.players[window.__lk!.source.you].needT);
+  const seen = (p: typeof a) => p.evaluate(() => window.__lk!.source.view.players.filter((q) => q.id !== window.__lk!.source.you).map((q) => q.needT)[0]);
+  expect(await seen(b)).toBeFalsy();
+  await a.keyboard.press('KeyH');
+  await expect.poll(() => need(a)).toBeTruthy();
+  await expect.poll(() => seen(b)).toBeTruthy();
+  // It goes away by itself.
+  await expect.poll(() => seen(b), { timeout: 20_000 }).toBeFalsy();
+  clean(pt.errors);
+});
+
+test('the circle round E fills while it is held, drains when let go, and pops when done', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('/practice?seed=97');
+  await page.getByRole('button', { name: 'Set out' }).click();
+  await page.waitForSelector('.game[data-ready=true]');
+  await readCards([page]);
+  // A normal night asks for two pieces, a nightmare for three.
+  await expect(page.getByRole('dialog', { name: 'Choose where to go' }).locator('.place')).toHaveCount(2);
+  // Something has caught Echo, right beside us.
+  await page.evaluate(() => {
+    const src = window.__lk!.source as unknown as { view: GameState; tick(c: unknown): unknown; holdEchoes(f: (c: object) => object): void };
+    src.holdEchoes((c) => ({ ...c, mx: 0, my: 0, btn: 0 }));
+    const g = src.view;
+    g.plan = null;
+    g.nextShadow = g.nextHunt = 1e9;
+    g.shadows = [];
+    const [me, echo] = g.players;
+    Object.assign(echo, { x: me.x + 40, y: me.y, held: -1, free: 0 });
+  });
+  const prompt = page.locator('.prompt');
+  await expect(prompt).toContainText('Hold');
+  await expect(prompt).toContainText('Pull Echo free');
+  const v = () => page.evaluate(() => window.__lk!.source.view.players[1].free);
+  const ring = page.locator('.prompt .keyring');
+  await expect(ring).toBeVisible();
+  await page.keyboard.down('KeyE');
+  await expect.poll(v, { intervals: [20] }).toBeGreaterThan(0.2);
+  await page.keyboard.up('KeyE');
+  // It drains slowly instead of dropping to nothing.
+  await page.waitForTimeout(100);
+  expect(await v()).toBeGreaterThan(0.05);
+  await page.keyboard.down('KeyE');
+  await expect.poll(() => page.evaluate(() => window.__lk!.source.view.players[1].held)).toBe(0);
+  await page.keyboard.up('KeyE');
+  clean(errors);
 });

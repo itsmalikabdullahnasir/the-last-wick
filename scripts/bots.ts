@@ -1,6 +1,6 @@
 /**
  * Plays real runs over the network with bot keepers, to test a deployed or local stack end to end.
- *   tsx scripts/bots.ts --web https://... --rt https://... --n 3 --region forest [--lose] [--room CODE] [--seconds 60] [--drop] [--hunt]
+ *   tsx scripts/bots.ts --web https://... --rt https://... --n 3 --region forest [--lose] [--room CODE] [--seconds 60] [--drop] [--hunt] [--hard story|normal|nightmare]
  */
 import { Bot, HunterBot, currentObstacle, PROTOCOL_VERSION, applySnapshot, createGame, packCmd, undone, type Cmd, type GameEvent, type GameView, type Region, type ServerMsg } from '../packages/shared/src/index';
 
@@ -38,7 +38,7 @@ function open(code: string, tok: string, i: number, rk: string | null = null): C
       if (i === 0) bytes += (e.data as string).length;
       if (m.t === 'welcome') { c.you = m.you; c.rk = m.rk; ok(); }
       else if (m.t === 'err') no(new Error(m.code));
-      else if (m.t === 'start') c.view = createGame(m.region, m.seed, m.seats, undefined, m.hunter);
+      else if (m.t === 'start') c.view = createGame(m.region, m.seed, m.seats, undefined, m.hunter, m.difficulty);
       else if (m.t === 's' && c.view) {
         applySnapshot(c.view, m.d);
         if (i === 0) note(c.view, m.d.e ?? []);
@@ -64,6 +64,7 @@ const toks = await Promise.all(Array.from({ length: N }, token));
 const cs: Client[] = [];
 for (let i = 0; i < N; i++) { const c = open(code, toks[i], i); await c.ready; cs.push(c); }
 if (!arg('room')) cs[0].ws.send(JSON.stringify({ t: 'region', region }));
+if (arg('hard')) cs[0].ws.send(JSON.stringify({ t: 'difficulty', difficulty: arg('hard') }));
 if (hunt) cs[N - 1].ws.send(JSON.stringify({ t: 'tallow', on: true }));
 await wait(200);
 cs.forEach((c) => c.ws.send(JSON.stringify({ t: 'ready', ready: true })));

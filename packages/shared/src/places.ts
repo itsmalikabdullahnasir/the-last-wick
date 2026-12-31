@@ -1,9 +1,10 @@
 /** Campfires, the places around them, the big gates, small candles, and everything that goes wrong on the way. */
 import {
-  CAMP_FILL, CAMP_RADIUS, CANDLE_COST, CANDLE_SECONDS, DT, ESCAPE_HEAD, ESCAPE_SPEED, FIRE_SECONDS, FUEL_MAX, PLAN_SECONDS, REACH, ROLE_WEIGHT, SCALE_GOAL, STONE_WEIGHTS, TILE, TORCH_RADIUS,
+  CAMP_FILL, CAMP_RADIUS, EASE, HOLD, CANDLE_COST, CANDLE_SECONDS, DT, ESCAPE_HEAD, ESCAPE_SPEED, FIRE_SECONDS, FUEL_MAX, PLAN_SECONDS, REACH, ROLE_WEIGHT, SCALE_GOAL, STONE_WEIGHTS, TILE, TORCH_RADIUS,
   TORCH_REACH, angleDiff, clamp, dist, rngNext, tuningFor,
 } from './constants';
 import { T, isArea, type CampDef, type ObstacleDef, type Pt, type SiteDef } from './level';
+import { canPull, inSweet, letGo, pinSeconds, together } from './hold';
 import { draftOf, sheltered, slide, tileAt, tileBlocked, within } from './movement';
 import { ambientRadius, awake, currentObstacle, fall, finish, inBeam, moveEnv, openVote } from './sim';
 import type { GameState, GameView, ObstacleState, PlayerState, ShadowState, SiteState, Surprise } from './state';
@@ -240,7 +241,7 @@ function tumble(g: GameState, p: PlayerState, to: Pt, grey: number, k: 'tumble' 
   p.y = to.y;
   p.vx = p.vy = 0;
   p.slip = 0;
-  p.fade = Math.min(0.9, p.fade + grey);
+  p.fade = Math.min(0.9, p.fade + grey * EASE[g.difficulty].sting);
   p.shield = Math.max(p.shield, 0.8);
 }
 const onPlate = (g: GameView, p: Pt | undefined, r = 48): boolean => !!p && g.players.some((q) => awake(q) && dist(q.x, q.y, p.x, p.y) < r);
@@ -342,7 +343,7 @@ const STEP: Partial<Record<SiteDef['kind'], (g: GameState, s: SiteDef, q: SiteSt
         slide(moveEnv(g), p, Math.cos(a + 1.57) * 46, Math.sin(a + 1.57) * 46, 14, 'walk');
         p.vx = Math.cos(a + 1.57) * 330;
         p.vy = Math.sin(a + 1.57) * 330;
-        p.fade = Math.min(0.92, p.fade + 0.2);
+        p.fade = Math.min(0.92, p.fade + 0.2 * EASE[g.difficulty].sting);
         p.shield = 1;
         g.events.push({ k: 'tumble', p: p.id, x: p.x, y: p.y });
         break;
@@ -396,7 +397,7 @@ const STEP: Partial<Record<SiteDef['kind'], (g: GameState, s: SiteDef, q: SiteSt
       }
     }
     if (dist(l.x, l.y, s.mid.x, s.mid.y) < 92 && l.mode === 'held') q.p += DT / 1.4;
-    else q.p = q.on ? 1 : Math.max(0, q.p - DT);
+    else q.p = q.on ? 1 : Math.max(0, q.p - DT / 4);
     if (q.p >= 1 && !q.on) {
       q.on = 1;
       g.rev++;
@@ -563,6 +564,8 @@ export function shadowOn(g: GameView, p: PlayerState, wallX: number): { y: numbe
 /** Who sees what on the torn map: columns for some, rows for the others. */
 export const sees = (g: GameView, id: number): 'column' | 'row' => (g.players.findIndex((p) => p.id === id) % 2 === 0 ? 'column' : 'row');
 export const GUARD_PINS = 3;
+/** Far enough round it that it cannot see them. */
+export const awayFromGuard = (p: Pt, o: ObstacleState): boolean => Math.abs(angleDiff(Math.atan2(p.y - o.hy, p.x - o.hx), o.ma)) > 1.75;
 
 /** Something within reach that answers to a press, so the same press does not also feed or lift the lantern. */
 export function handleNear(g: GameView, p: Pt): boolean {
@@ -588,7 +591,7 @@ export function stepGate(g: GameState, def: ObstacleDef, o: ObstacleState): void
           o.progress = (round + 1) / 3;
           g.events.push({ k: 'press', p: p.id, x: p.x, y: p.y, n: 1 });
         } else {
-          p.fade = Math.min(0.9, p.fade + 0.2);
+          p.fade = Math.min(0.9, p.fade + 0.2 * EASE[g.difficulty].sting);
           g.events.push({ k: 'wrong', p: p.id, x: p.x, y: p.y, n: 0 });
           if (g.shadows.length < 4) spawn(g, 'snuffer', p, 420, 2);
         }
@@ -611,7 +614,7 @@ export function stepGate(g: GameState, def: ObstacleDef, o: ObstacleState): void
       o.on[0] = w.keepers.length >= 2;
       if (o.hx !== w.total) g.rev++;
       o.hx = w.total;
-      o.progress = clamp(o.progress + (w.total === SCALE_GOAL && w.keepers.length >= 2 ? DT / 1.8 : -DT / 1.5), 0, 1);
+      o.progress = clamp(o.progress + (w.total === SCALE_GOAL && w.keepers.length >= 2 ? DT / 1.8 : -DT / 4), 0, 1);
       break;
     }
     case 'shadow': {
@@ -643,7 +646,7 @@ function stepGuard(g: GameState, def: ObstacleDef, o: ObstacleState): void {
   // With hands on its back it writhes, and hardly gets anywhere.
   // After a blow it shakes its head for a moment, which is the time to get away or to get behind it.
   const dizzy = g.t < (o.rung[2] ?? 0);
-  const rage = dizzy ? 0 : (1 + pins * 0.18) * (pulled ? 0.4 : 1);
+  const rage = dizzy ? 0 : (1 + pins * 0.18) * (pulled ? 0.4 : 1) * EASE[g.difficulty].pace;
   o.ma += clamp(angleDiff(face, o.ma), -1.15 * rage * DT, 1.15 * rage * DT);
   const d = dist(l.x, l.y, o.hx, o.hy);
   const cx = def.limitX - 7.5 * TILE;
@@ -662,25 +665,34 @@ function stepGuard(g: GameState, def: ObstacleDef, o: ObstacleState): void {
       p.vx = Math.cos(a) * 440;
       p.vy = Math.sin(a) * 440;
       p.shield = 1.8;
-      p.fade = Math.min(0.9, p.fade + 0.24);
+      p.fade = Math.min(0.9, p.fade + 0.24 * EASE[g.difficulty].sting);
       o.rung[2] = g.t + 1.1;
       if (l.holder === p.id) l.fuel = Math.max(1, l.fuel - 4);
       g.events.push({ k: 'guardroar', x: o.hx, y: o.hy });
     }
   }
-  const thief = g.players.find((p) => awake(p) && p.acting && l.holder !== p.id && dist(p.x, p.y, o.hx, o.hy) < 88 && Math.abs(angleDiff(Math.atan2(p.y - o.hy, p.x - o.hx), o.ma)) > 1.75);
-  o.on[0] = !!thief;
-  // Pulling a pin takes a moment. Letting go starts it over.
-  o.rung[1] = thief ? (o.rung[1] ?? 0) + DT : 0;
-  if (thief && o.rung[1] > (g.players.length === 2 ? 1.2 : 1.6)) {
+  // Pulling a pin takes a moment, and friends can pull together. Letting go loses a little, not everything.
+  const back = g.players.filter((p) => canPull(g, p, o));
+  const hands = back.filter((p) => p.acting);
+  const pull = Math.max(0, o.rung[1] ?? 0);
+  const eased = inSweet(pull) ? back.find((p) => letGo(g, p)) : undefined;
+  const thief = eased ?? hands[0];
+  o.on[0] = hands.length > 0;
+  o.rung[1] = clamp(pull + (hands.length ? (DT / pinSeconds(g)) * together(hands.length) : -DT / 5), 0, 1);
+  if (thief && (eased || o.rung[1] >= 1)) {
     o.rung[1] = 0;
     o.progress = (pins + 1) / GUARD_PINS;
     o.rung[0] = g.t + 1.6;
+    // A clean pull leaves it reeling for longer, and nobody hears.
+    o.rung[2] = o.rung[0] + EASE[g.difficulty].reel + (eased ? 2.4 : 0);
+    if (eased) {
+      g.events.push({ k: 'sweet', what: 'pin', p: eased.id, x: o.hx, y: o.hy });
+    }
     g.events.push({ k: 'guardhit', x: o.hx, y: o.hy, n: pins + 1 });
     const a = Math.atan2(thief.y - o.hy, thief.x - o.hx);
     thief.vx = Math.cos(a) * 380;
     thief.vy = Math.sin(a) * 380;
-    if (pins === 1 && g.shadows.length < tuningFor(g.players.length).shadowCap) spawn(g, 'snuffer', l, 460, 4);
+    if (pins === 1 && !eased && g.shadows.length < tuningFor(g.players.length).shadowCap) spawn(g, 'snuffer', l, 460, 4);
   }
 }
 
@@ -756,9 +768,15 @@ function stepThief(g: GameState): void {
   g.lantern.x = s.x;
   g.lantern.y = s.y + 6;
   const hands = g.players.filter((p) => awake(p) && p.acting && dist(p.x, p.y, s.x, s.y) < 82);
-  s.hp = clamp(s.hp - (hands.length * DT) / 2.4 + (hands.length ? 0 : DT / 12), 0, 1);
-  if (s.hp <= 0) {
-    for (const p of hands) p.stats.freed++;
+  const eased = inSweet(1 - s.hp) ? g.players.find((p) => awake(p) && letGo(g, p) && dist(p.x, p.y, s.x, s.y) < 82) : undefined;
+  s.hp = clamp(s.hp - (hands.length * DT) / HOLD.thief + (hands.length ? 0 : DT / 14), 0, 1);
+  if (s.hp <= 0 || eased) {
+    for (const p of new Set([...hands, ...(eased ? [eased] : [])])) p.stats.freed++;
+    if (eased) {
+      // It slips out of his hands so smoothly that the flame stands up straight.
+      g.lantern.fuel = Math.min(FUEL_MAX, g.lantern.fuel + 15);
+      g.events.push({ k: 'sweet', what: 'thief', p: eased.id, x: s.x, y: s.y });
+    }
     endSurprise(g);
   }
 }
@@ -775,7 +793,7 @@ export function beginEscape(g: GameState): void {
   g.rev++;
   g.events.push({ k: 'escape' });
 }
-export const escapeFront = (g: GameView): number => (g.escape < 0 || !g.level.escape ? -1 : g.level.escape.x0 - 2 * TILE + Math.max(0, g.escape - ESCAPE_HEAD) * ESCAPE_SPEED);
+export const escapeFront = (g: GameView): number => (g.escape < 0 || !g.level.escape ? -1 : g.level.escape.x0 - 2 * TILE + Math.max(0, g.escape - ESCAPE_HEAD) * ESCAPE_SPEED * EASE[g.difficulty].pace);
 export function stepEscape(g: GameState): void {
   const e = g.level.escape;
   if (!e || g.escape < 0) return;

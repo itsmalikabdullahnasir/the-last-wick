@@ -6,7 +6,7 @@ const js = (await build({ entryPoints: ['packages/shared/src/bot.ts'], bundle: t
 const b = await chromium.launch({ channel: 'chromium', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const p = await (await b.newContext({ viewport: { width: +w, height: +h } })).newPage();
 p.on('pageerror', (e) => console.log('PAGEERROR', e.stack?.slice(0, 400)));
-await p.goto('http://127.0.0.1:3100/practice?seed=97');
+await p.goto(`${process.env.E2E_BASE ?? 'http://127.0.0.1:3100'}/practice?seed=97`);
 await p.waitForTimeout(900);
 await p.getByRole('button', { name: { forest: 'Ink Forest', library: 'Drowned Library', mountain: 'Glass Mountain' }[region] }).click();
 await p.getByRole('button', { name: 'Set out' }).click();

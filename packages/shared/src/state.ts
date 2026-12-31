@@ -1,4 +1,4 @@
-import type { Emote, PingKind, Region, Role } from './constants';
+import type { Difficulty, Emote, Need, PingKind, Region, Role } from './constants';
 import type { Flame } from './boons';
 import type { Level, PickupKind } from './level';
 
@@ -34,6 +34,8 @@ export interface PlayerState {
   free: number;
   /** When act was last pressed, for perfect catches. */
   actAt: number;
+  /** When act was last let go. */
+  offAt: number;
   acting: boolean;
   connected: boolean;
   /** Played by a bot. */
@@ -49,6 +51,8 @@ export interface PlayerState {
   ride: number;
   /** How long the ground under them has been gone, and the last safe spot they stood on. */
   slip: number;
+  /** What they are calling for, and for how much longer. */
+  need: Need; needT: number;
   sx: number; sy: number;
   stats: Stats;
 }
@@ -143,12 +147,16 @@ export type GameEvent =
   | { k: 'banish' | 'lunge' | 'snuff'; x: number; y: number }
   | { k: 'bosswake' | 'bosshit' | 'bossdaze' | 'bossdown' | 'bosscharge' | 'drift'; x: number; y: number }
   | { k: 'ping'; p: number; x: number; y: number; kind: PingKind }
+  /** Let go at just the right moment. */
+  | { k: 'sweet'; what: 'pin' | 'rope' | 'bell' | 'thief' | 'free'; p: number; x: number; y: number }
+  | { k: 'need'; p: number; need: Need; x: number; y: number }
   | { k: 'emote'; p: number; e: Emote }
   | { k: 'won' | 'lost'; why: LossReason };
 
 /** The part of the world that clients (and bots) can see. */
 export interface GameView {
   level: Level;
+  difficulty: Difficulty;
   t: number;
   tick: number;
   phase: Phase;

@@ -1,4 +1,4 @@
-import { FULL_ROWS, ROWS, TILE, clamp, makeRng, tuningFor, type Region } from './constants';
+import { EASE, FULL_ROWS, ROWS, TILE, clamp, makeRng, tuningFor, type Difficulty, type Region } from './constants';
 import { FLAMES, type Flame } from './boons';
 import { PLANS, SITE_D, SITE_KINDS, SITE_W, type SiteKind } from './sites';
 import { OMENS, omenOf, type Omen } from './story';
@@ -107,8 +107,8 @@ const ROAD: Record<Region, { cross: ObstacleKind[]; last: ObstacleKind[] }> = {
   carnival: { cross: ['heavy', 'relay', 'bridge'], last: ['chimes', 'code', 'plates'] },
   cellar: { cross: ['relay', 'heavy', 'bridge'], last: ['chain', 'mirrors', 'chimes'] },
 };
-/** Places in each of the three areas. */
-const PLACES = [3, 2, 2];
+/** Places in the second and the third area. The first has as many as the difficulty asks for. */
+const PLACES = 2;
 /** The first night in the forest always starts with these. */
 const FIRST: SiteKind[] = ['tower', 'hall', 'mill'];
 
@@ -124,15 +124,18 @@ const TOP_ROW = 19;
 const LOW_ROW = 38;
 const at = (c: number, r: number): Pt => ({ x: (c + 0.5) * TILE, y: (r + 0.5) * TILE });
 
-export function generateLevel(region: Region, seed: number, n: number, kindsOverride?: ObstacleKind[]): Level {
+export function generateLevel(region: Region, seed: number, n: number, kindsOverride?: ObstacleKind[], first = 3): Level {
   for (let attempt = 0; attempt < 40; attempt++) {
-    const lv = build(region, seed, seed + attempt * 101, n, kindsOverride);
+    const lv = build(region, seed, seed + attempt * 101, n, kindsOverride, first);
     if (connected(lv)) return lv;
   }
   throw new Error(`No connected layout for ${region}/${seed}`);
 }
 
-function build(region: Region, seed: number, layoutSeed: number, n: number, kindsOverride?: ObstacleKind[]): Level {
+/** The road of a whole night, as hard as it was asked for. The same four values always give the same road. */
+export const levelFor = (region: Region, seed: number, n: number, difficulty: Difficulty): Level => generateLevel(region, seed, n, undefined, EASE[difficulty].pieces);
+
+function build(region: Region, seed: number, layoutSeed: number, n: number, kindsOverride: ObstacleKind[] | undefined, first: number): Level {
   const rnd = makeRng(layoutSeed * 2654435761);
   const ri = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
   const tune = tuningFor(n);
@@ -217,7 +220,7 @@ function build(region: Region, seed: number, layoutSeed: number, n: number, kind
       disc(x0 + 53, ROAD_ROW, 6);
       camps.push({ ...at(hub, ROAD_ROW), from: s });
       const slots = mix([0, 1, 2, 3]);
-      const many = PLACES[Math.min(2, area)];
+      const many = area ? PLACES : first;
       slots.forEach((slot, k) => {
         const p = porch(x0, slot);
         const out = p.r - p.dir * 4;

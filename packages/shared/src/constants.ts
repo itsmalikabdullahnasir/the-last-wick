@@ -1,5 +1,5 @@
 /** Tunable game rules. Everything here is shared by the server, the client's prediction and the tests. */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 export const TILE = 48;
 export const ROWS = 26;
@@ -54,8 +54,7 @@ export const WATCH_RANGE = 580;
 export const WATCH_HALF = 0.62;
 export const HUNT_SECONDS = 30;
 export const TRAP_REACH = 25;
-/** Lifting a caught friend free: seconds with help, and presses alone. */
-export const FREE_SECONDS = 0.9;
+/** How far one kick gets somebody who is caught. */
 export const FREE_PRESS = 0.08;
 /** Speed after catching a throw. */
 export const DASH_SECONDS = 2;
@@ -90,8 +89,6 @@ export const TORCH_REACH = 110;
 export const CAMP_RADIUS = 165;
 export const CAMP_FILL = 5;
 export const PLAN_SECONDS = 45;
-/** How often the last campfire takes everyone back before the night is lost. */
-export const TRIES = 2;
 /** A piece from one of the places is heavy. */
 export const PIECE_SPEED = 0.76;
 export const WARD_SECONDS = 5;
@@ -123,6 +120,37 @@ export const ABILITY_COOLDOWN: Record<Role, number> = { ember: 1.2, weaver: 14, 
 export const ROLE_WEIGHT: Record<Role, number> = { moth: 1, weaver: 2, ember: 3, warden: 4 };
 export const STONE_WEIGHTS = [1, 2, 3, 5] as const;
 export const SCALE_GOAL = 12;
+
+/** Seconds that things take while they are held, for one pair of hands. */
+export const HOLD = { free: 0.9, thief: 2.4, pin: 1.6, pinPair: 1.2, rope: 7, mirror: 4, beacon: 2.6, bell: 3, /** How long a call for help stays up. */ need: 9 } as const;
+/** The bright part of the circle. Letting go inside it finishes the work at once, with a bonus. */
+export const SWEET = [0.68, 0.93] as const;
+
+/** Things a keeper can call for with one key. */
+export const NEEDS = ['friend', 'light', 'fuel', 'loose', 'revive', 'turn', 'behind', 'look'] as const;
+export type Need = (typeof NEEDS)[number];
+
+/** How hard the night is. The one who opened the room chooses. */
+export const DIFFICULTIES = ['story', 'normal', 'nightmare'] as const;
+export type Difficulty = (typeof DIFFICULTIES)[number];
+export interface Ease {
+  /** How fast the lantern burns, and how much longer people last in the dark. */
+  burn: number; fade: number;
+  /** How many monsters at once, how long between them, and how long between hunts. */
+  cap: number; every: number; hunt: number;
+  /** What a blow costs, and how fast big things and falling ground move. */
+  sting: number; pace: number;
+  /** Pieces the first gate asks for, and how often the last fire takes everyone back. */
+  pieces: number; tries: number;
+  /** Seconds the Gatekeeper reels after each pin. */
+  reel: number;
+  score: number;
+}
+export const EASE: Record<Difficulty, Ease> = {
+  story: { burn: 0.42, fade: 2, cap: 0.5, every: 2, hunt: 1.9, sting: 0.5, pace: 0.72, pieces: 2, tries: 99, reel: 2.2, score: 0.6 },
+  normal: { burn: 0.66, fade: 1.4, cap: 0.7, every: 1.5, hunt: 1.4, sting: 0.7, pace: 0.86, pieces: 2, tries: 4, reel: 1.1, score: 1 },
+  nightmare: { burn: 1, fade: 1, cap: 1, every: 1, hunt: 1, sting: 1, pace: 1, pieces: 3, tries: 2, reel: 0, score: 1.5 },
+};
 
 export const EMOTES = ['cheer', 'thanks', 'sorry', 'laugh'] as const;
 export type Emote = (typeof EMOTES)[number];

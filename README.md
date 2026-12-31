@@ -36,6 +36,9 @@ A co-op browser game for 2 to 4 players. The world is living grey ink; the team 
 - Four roles: Ember, Weaver, Warden, Moth. Their powers join up: a wall of fire along a thread, a dome of light, dust that makes everybody quick. Missing roles are made up for in teams of 2 and 3.
 - Music that follows the night, and an award for everybody at the end. A night takes about 15 minutes.
 - Nine hats and five kinds of lantern glass to earn. They change nothing but how you look.
+- **You always see that it works.** A circle round the key fills while you hold, and the same circle is on the thing itself, in the colours of everybody holding it. Hold together and it goes faster. Let go in the bright part for a bonus.
+- **One key asks for help** (H, or `?` on a phone). The game works out what you need and shows it over your head.
+- **Three kinds of night:** Story, Normal and Nightmare. The host chooses in the lobby.
 - Learn in the 80-second lesson, or practise alone with bot echoes.
 
 ## Setup
@@ -57,10 +60,13 @@ Open http://127.0.0.1:3100 in two windows. Add `?lag=150` to a room address to f
 | `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` | The checks CI runs |
 | `pnpm e2e` | Playwright: rooms, joining, dropping, reconnecting, full runs |
 | `pnpm sim 14 forest -v` | Plays full bot runs offline to check balance |
-| `pnpm exec tsx scripts/bots.ts --web URL --rt URL --n 3 --region library` | Bots play a real run over the network. Add `--lose`, `--drop` or `--hunt` (the last bot plays Tallow) |
+| `pnpm exec tsx scripts/bots.ts --web URL --rt URL --n 3 --region library` | Bots play a real run over the network. Add `--lose`, `--drop`, `--hunt` (the last bot plays Tallow) or `--hard story` |
 | `node scripts/places.mjs OUT "Ink Forest" 291 sites` | Photographs every place of a region. Also `gates`, `extras`, `start` or `all`, and `phone` |
 | `node scripts/listen.mjs OUT` | Records the music and every sound effect to files and prints how loud they are |
 | `node scripts/stage.mjs OUT "Wax Cellar" boss,follow` | Sets up single situations in a practice run and photographs them |
+| `node scripts/holds.mjs OUT` | Photographs the circle round the key in every state. Also `phone` |
+
+If another program has port 3100, `PORT=3110 bash scripts/local.sh` builds and starts everything on that one.
 
 ## Architecture
 

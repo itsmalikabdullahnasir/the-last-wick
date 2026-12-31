@@ -16,6 +16,7 @@
 - [x] The long road: three areas with campfires, nine kinds of places, a map to choose from, big gates, surprises, the Gatekeeper and the escape
 - [x] Job cards, team powers, secrets, awards, candles, waking at the last fire
 - [x] New music and sound effects, measured with `scripts/listen.mjs`
+- [x] A living action key, holding together, letting go at the right moment, a help key, and three kinds of night
 
 ## Left for a person
 

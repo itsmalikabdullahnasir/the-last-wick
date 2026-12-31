@@ -5,6 +5,7 @@ import { ROLE } from '@/art/palettes';
 import { beaconVista } from '@/art/vistas';
 import type { Over } from '@/game/room';
 import { guest } from '@/lib/api';
+import { HARD } from './Hard';
 import { HatMark } from './Hat';
 import { InkBackdrop } from './InkBackdrop';
 import { InkButton, InkLink, InkTitle, RoleMark, Sheet, TallowMark } from './Ink';
@@ -49,8 +50,9 @@ export function Results({ over, you, onAgain, onLeave, practice = false }: { ove
           <dl>
             <div><dt>Time</dt><dd>{clock(r.seconds)}</dd></div>
             <div><dt>Ways opened</dt><dd>{r.solved} of {r.total}</dd></div>
-            <div><dt>Pieces found</dt><dd>{r.pieces ?? 0} of 7</dd></div>
+            <div><dt>Pieces found</dt><dd>{r.pieces ?? 0} of {r.places ?? 7}</dd></div>
             <div><dt>Memories</dt><dd>{r.memories} of 7</dd></div>
+            {r.difficulty && <div><dt>Night</dt><dd>{HARD[r.difficulty].name}</dd></div>}
             <div><dt>Score</dt><dd>{r.score.toLocaleString('en')}</dd></div>
           </dl>
           <ul>

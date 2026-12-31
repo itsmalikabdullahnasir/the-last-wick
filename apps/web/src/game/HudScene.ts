@@ -1,8 +1,10 @@
 import * as Phaser from 'phaser';
 import { SCALE_GOAL, areaOf, chasing, clamp, currentObstacle, dist, hunter, isArea, scaleWeight, siteAt, siteFor, siteName, throwTarget, unseenBy, type Pt } from '@lantern/shared';
-import { ROLE } from '@/art/palettes';
+import { NEED_TEXT } from '@/art/icons';
+import { GLOW, ROLE } from '@/art/palettes';
 import { getSettings, prefersReducedMotion } from '@/lib/settings';
 import { hallSigns, inDanger, readsBoard, scrapOf } from './jobs';
+import { BRIGHT } from './meter';
 import { landmarkAt } from './PlacesView';
 import { throwArc, type PlayScene } from './PlayScene';
 
@@ -34,6 +36,80 @@ export class HudScene extends Phaser.Scene {
     const u = this.play.res;
     this.g.lineStyle(7 * u, 0x17151d, 0.8).beginPath().arc(p.x, p.y, r, -Math.PI / 2, Math.PI * 1.5).strokePath();
     this.g.lineStyle(4 * u, color, 1).beginPath().arc(p.x, p.y, r, -Math.PI / 2, -Math.PI / 2 + Math.min(1, v) * Math.PI * 2).strokePath();
+  }
+
+  private glow(id: number): number {
+    const p = this.play.view.players.find((q) => q.id === id);
+    return p ? Phaser.Display.Color.HexStringToColor(GLOW[p.role]).color : 0xffc95e;
+  }
+  /** Everything anybody is holding, on the thing itself: each keeper's share in their own colour. */
+  private work(time: number, u: number): void {
+    const s = this.play;
+    const m = s.meter;
+    const z = s.cameras.main.zoom;
+    const still = prefersReducedMotion();
+    const top = -Math.PI / 2;
+    const arc = (x: number, y: number, r: number, a: number, b: number, w: number, c: number, k = 1) => this.g.lineStyle(w * u, c, k).beginPath().arc(x, y, r, a, b).strokePath();
+    for (const c of m.circles.values()) {
+      const h = c.hold;
+      if (h.wait === 'rest' || (c.v < 0.006 && !c.hands.length)) continue;
+      const { x, y } = s.toScreen(h.x, h.y);
+      const r = h.r * z;
+      if (h.endless) {
+        // No end to it: a slow turning circle means that it works.
+        const a = still ? 0 : time / 620;
+        arc(x, y, r, 0, Math.PI * 2, 9, 0x17151d, 0.72);
+        const n = Math.max(2, c.hands.length);
+        for (let i = 0; i < n; i++) arc(x, y, r, a + (i / n) * 6.283, a + ((i + 0.5) / n) * 6.283, 5, this.glow(c.hands[i % c.hands.length]), still ? 0.65 + 0.35 * Math.sin(time / 300) : 1);
+        continue;
+      }
+      arc(x, y, r, 0, Math.PI * 2, 11, 0x17151d, 0.8);
+      const mine = c === m.mine && !h.tap;
+      if (h.sweet && mine) arc(x, y, r, top + BRIGHT[0] * 6.283, top + BRIGHT[1] * 6.283, 8, 0xfff3c4, m.face.bright ? 1 : 0.5);
+      let from = 0;
+      for (const p of c.parts) {
+        arc(x, y, r, top + from * 6.283, top + (from + p.v) * 6.283, 6, this.glow(p.id));
+        from += p.v;
+      }
+      if (h.wait && c.hands.length) {
+        // Hands are on it, but something is missing: small dashes that breathe.
+        const k = 0.45 + 0.45 * Math.sin(time / 190);
+        for (let i = 0; i < 8; i++) arc(x, y, r, i * 0.785, i * 0.785 + 0.3, 5, this.glow(c.hands[0]), k);
+      }
+    }
+    for (const d of m.finished) {
+      const k = (m.face.now - d.at) / 0.6;
+      const q = s.toScreen(d.x, d.y);
+      const r = d.r * z * (still ? 1 : 1 + k * 0.5);
+      arc(q.x, q.y, r, 0, Math.PI * 2, 8 * (1 - k), d.sweet ? 0xfff3c4 : 0xffd46b, 1 - k);
+      if (d.sweet && !still) for (let i = 0; i < 8; i++) this.g.fillStyle(0xfff3c4, 1 - k).fillCircle(q.x + Math.cos(i * 0.785) * r * 1.2, q.y + Math.sin(i * 0.785) * r * 1.2, 5 * u * (1 - k));
+    }
+  }
+  /** A call for help stands over whoever made it, in their own colour, and follows them to the edge of the page. */
+  private calls(time: number, W: number, H: number, u: number): void {
+    const s = this.play;
+    for (const p of s.view.players) {
+      if (p.needT <= 0 || s.view.phase !== 'play') continue;
+      const a = s.actors.get(p.id)!;
+      const q = s.toScreen(p.wisp ? p.hx : a.x, p.wisp ? p.hy : a.y);
+      const text = NEED_TEXT[p.need].call;
+      const t = this.label(`need${p.id}`, text, 0, 0, 17);
+      const w = t.width + 26 * u;
+      const h = 34 * u;
+      const lift = prefersReducedMotion() ? 0 : Math.abs(Math.sin(time / 260)) * 6 * u;
+      const x = clamp(q.x, w / 2 + 12 * u, W - w / 2 - 12 * u);
+      const y = clamp(q.y - 116 * s.cameras.main.zoom - lift, 128 * u, H - 120 * u);
+      const c = this.glow(p.id);
+      const tip = clamp(q.x, x - w / 2 + 16 * u, x + w / 2 - 16 * u);
+      this.g.fillStyle(c, 1).fillTriangle(tip - 9 * u, y + h / 2 - 2 * u, tip + 9 * u, y + h / 2 - 2 * u, tip, y + h / 2 + 13 * u);
+      this.g.fillStyle(0x17151d, 0.95).fillRoundedRect(x - w / 2, y - h / 2, w, h, 9 * u).lineStyle(3.5 * u, c, 1).strokeRoundedRect(x - w / 2, y - h / 2, w, h, 9 * u);
+      t.setPosition(x, y + 11 * u);
+      if (p.id !== s.you) {
+        // A widening circle on the ground shows where, from far away.
+        const k = (time % 1200) / 1200;
+        this.g.lineStyle(4 * u, c, 1 - k).strokeEllipse(q.x, q.y, 150 * k * u, 90 * k * u);
+      }
+    }
   }
 
   /** Points to what the team needs next: a missing part, or fuel when the flame is low. */
@@ -147,7 +223,6 @@ export class HudScene extends Phaser.Scene {
         this.paper('hall', hallSigns(g, q), st.step, clamp(b.x, 140 * u, W - 140 * u), Math.max(b.y, 150 * u), u, ['1st', '2nd', '3rd']);
       }
       if (q.kind === 'wind' && !st.on) this.ring(s.toScreen(q.mid.x, q.mid.y - 40), 46 * z, st.p, 0xffc22e);
-      if (q.kind === 'raft' && st.step > 0) this.ring(s.toScreen(st.x, st.y - 30), 64 * z, Math.max(0.02, st.p), 0xffd46b);
     }
     const d = areaOf(g);
     if (!d) return;
@@ -245,7 +320,7 @@ export class HudScene extends Phaser.Scene {
       const k = seen ? 1 : 0.5 + 0.5 * Math.abs(Math.sin(time / 170));
       this.g.fillStyle(0x17151d, 0.88).fillEllipse(x, y, 58 * u, 34 * u).lineStyle(3 * u, c, k).strokeEllipse(x, y, 52 * u, seen ? 28 * u : 9 * u);
       if (seen) this.g.fillStyle(c, 1).fillCircle(x, y, 7 * u);
-      if (m.hp < 0.98) this.ring({ x, y }, 34 * u, 1 - m.hp, 0xfff3c4);
+      if (m.hp < 0.98 && m.plan !== 'thief') this.ring({ x, y }, 34 * u, 1 - m.hp, 0xfff3c4);
     }
     const age = time - s.frightAt;
     const full = getSettings().scares === 'full' && !prefersReducedMotion();
@@ -362,14 +437,11 @@ export class HudScene extends Phaser.Scene {
         t.destroy();
         this.fakes.delete(id);
       }
-    for (const p of g.players)
-      if (p.held && !p.wisp) {
-        const a = s.actors.get(p.id)!;
-        this.ring(s.toScreen(a.x, a.y - 24), 44 * s.cameras.main.zoom, Math.max(0.02, p.free), 0xffd46b);
-      }
     this.guide(time, W, H, u);
     this.around(W, u);
     this.eyes(time, W, H, u);
+    this.work(time, u);
+    this.calls(time, W, H, u);
     this.hunted(time, W, H, u);
 
     const l = s.lanternAt;
@@ -444,7 +516,7 @@ export class HudScene extends Phaser.Scene {
           this.icon('lamp', 'lamp', x, y + 13 * u, u * 0.8);
         }
       } else if (d.kind === 'chain') this.ring(s.toScreen(d.seals[0].x, d.seals[0].y), 46 * z, o.progress);
-      else if (d.kind !== 'relay' && d.kind !== 'heavy') for (const p of d.kind === 'mirrors' ? d.seals : d.stations) this.ring(s.toScreen(p.x, p.y - (d.kind === 'bridge' ? 46 : 0)), 38 * z, o.progress);
+      else if (d.kind !== 'relay' && d.kind !== 'heavy' && d.kind !== 'bridge') for (const p of d.kind === 'mirrors' ? d.seals : d.stations) this.ring(s.toScreen(p.x, p.y), 38 * z, o.progress);
     }
     const b = g.boss;
     if (b.mode !== 'sleep' && b.mode !== 'gone') {
@@ -463,10 +535,9 @@ export class HudScene extends Phaser.Scene {
           this.g.lineStyle(8 * u, 0x17151d, 0.8).strokeEllipse(q.x, q.y, 112 * z, 70 * z).lineStyle(4 * u, 0xffd46b, 0.7 + 0.3 * Math.sin(time / 120)).strokeEllipse(q.x, q.y, 112 * z, 70 * z);
         }
       }
-      if (g.level.boss === 'eel' && b.mode === 'under') g.level.bossStations.forEach((p) => this.ring(s.toScreen(p.x, p.y - 40), 40 * s.cameras.main.zoom, b.p));
-      else this.ring(s.toScreen(b.x, b.y - (g.level.boss === 'tallow' || g.level.boss === 'master' ? 60 : 10)), 78 * s.cameras.main.zoom, b.p);
+      const held = (g.level.boss === 'eel' && b.mode === 'under') || (g.level.boss === 'stag' && b.mode === 'dazed') || g.level.boss === 'moth';
+      if (!held) this.ring(s.toScreen(b.x, b.y - (g.level.boss === 'tallow' || g.level.boss === 'master' ? 60 : 10)), 78 * s.cameras.main.zoom, b.p);
     }
-    if (g.beacon > 0) this.ring(s.toScreen(g.level.beacon.x, g.level.beacon.y - 60), 70 * s.cameras.main.zoom, g.beacon);
 
     s.pings = s.pings.filter((p) => time - p.t < (p.kind === 'behind' ? 1900 : 5000));
     for (const p of s.pings) {

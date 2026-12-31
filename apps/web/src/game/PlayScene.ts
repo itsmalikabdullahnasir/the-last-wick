@@ -5,12 +5,14 @@ import {
 } from '@lantern/shared';
 import { mix, seeded } from '@/art/brush';
 import { GROUND_SCALE, SHEET_WORLD, paintSheet, sheetCols, sheetRows } from '@/art/ground';
+import { NEED_TEXT } from '@/art/icons';
 import { HAT_AT } from '@/art/keepers';
 import { PALETTES, ROLE } from '@/art/palettes';
 import { MAX_LIGHTS } from '@/ink/glsl';
 import { getSettings, prefersReducedMotion } from '@/lib/settings';
 import { Sound, type Scene } from './audio';
 import type { Controls } from './controls';
+import { Meter } from './meter';
 import { goalFor, hintFor, type Goal, type Hint } from './hints';
 import { InkPipeline } from './InkPipeline';
 import { PlacesView, landmarkAt, pieceOf } from './PlacesView';
@@ -28,6 +30,10 @@ export interface Bridge {
   ready(): void;
   event?(e: GameEvent): void;
 }
+/** What a clean release was good for. */
+const CLEAN = { pin: 'It reels for longer, and nothing heard you', rope: 'Nothing in the dark heard you', bell: 'It stays up for longer', thief: 'The flame stands up straight', free: 'Whatever held on is stunned for longer' };
+/** Presses that do their work at once. */
+const AT_ONCE = new Set<GameEvent['k']>(['pickup', 'feed', 'press', 'lever', 'grab', 'flame', 'candle', 'haunt', 'torch']);
 interface Actor {
   img: Phaser.GameObjects.Image;
   grey: Phaser.GameObjects.Image;
@@ -109,6 +115,11 @@ export class PlayScene extends Phaser.Scene {
   private goalId = '';
   private flash = 0;
   private lastHint = '';
+  private hinted: Hint | null = null;
+  /** Every circle that is filling, and the one round this keeper's own button. */
+  meter = new Meter((c, mine) => this.worked(c, mine));
+  private pressed = false;
+  private lastPress = 0;
   private calm = false;
   private bellAt = 0;
   /** 0..1 while Tallow walks. */
@@ -507,6 +518,13 @@ export class PlayScene extends Phaser.Scene {
       if (to) aim = Math.atan2(to.y - me.y, to.x - me.x);
     }
     const cmd: Cmd = { seq: this.seq++, mx: Math.round(clamp(inp.mx, -1, 1) * 100) / 100, my: Math.round(clamp(inp.my, -1, 1) * 100) / 100, aim: Math.round(aim * 100) / 100, btn: inp.btn };
+    const act = (cmd.btn & BTN.ACT) !== 0;
+    if (act && !this.pressed && this.hinted?.no) {
+      this.meter.shake();
+      this.b.sound.play('nope');
+    }
+    this.pressed = act;
+    if (cmd.btn) this.lastPress = cmd.btn;
     const sent = this.b.source.tick(cmd);
     if (!this.b.source.remote) return;
     this.predPrev = { x: this.pred.x, y: this.pred.y };
@@ -590,12 +608,34 @@ export class PlayScene extends Phaser.Scene {
       this.goalId = goal.id;
       this.b.goal(goal);
     }
+    this.work(g, me, dt);
     const h = g.phase === 'play' ? hintFor(g, me) : null;
+    this.hinted = h;
     const hid = h ? h.key + h.text : '';
     if (hid !== this.lastHint) {
       this.lastHint = hid;
       this.b.hint(h);
     }
+  }
+
+  /** Runs the circles, and lets them be heard: a creak that climbs while something is being pulled. */
+  private work(g: GameView, me: PlayerState, dt: number): void {
+    const m = this.meter;
+    m.update(g, me, this.pressed && !this.evil, this.b.source.lag(), dt);
+    const own = m.mine;
+    if (own && this.pressed && !own.hold.tap && (own.hold.endless || !own.hold.wait)) return this.b.sound.creak(own.v, 1, own.hold.endless);
+    const a = this.actors.get(this.you)!;
+    for (const c of m.circles.values()) {
+      const near = 1 - dist(c.hold.x, c.hold.y, a.x, a.y) / 420;
+      if (near > 0.1 && c.hands.length && !c.hold.endless && !c.hold.wait) return this.b.sound.creak(c.v, near * 0.4);
+    }
+  }
+  /** Something that was being held is done. */
+  private worked(c: { hold: { x: number; y: number }; hands: number[] }, mine: boolean): void {
+    const near = clamp(1.25 - dist(c.hold.x, c.hold.y, this.cam.x, this.cam.y) / 1000, 0, 1);
+    this.b.sound.play('pop', mine ? 1 : near * 0.6);
+    this.sparkFx.explode(mine ? 16 : 8, c.hold.x, c.hold.y);
+    if (mine) this.cam.shake += 3;
   }
 
   private drawActor(p: PlayerState, at: Pt, t: number, dt: number): void {
@@ -1354,6 +1394,10 @@ export class PlayScene extends Phaser.Scene {
   private happen(e: GameEvent): void {
     this.b.event?.(e);
     const g = this.view;
+    if ('p' in e && e.p === this.you) {
+      if (AT_ONCE.has(e.k)) this.meter.done();
+      if (e.k === 'wrong') this.meter.shake();
+    }
     const snd = this.b.sound;
     const name = (id: number) => (id === this.you ? 'You' : id === g.hunter?.id ? 'Tallow' : (g.players.find((p) => p.id === id)?.name ?? 'A friend'));
     const near = 'x' in e ? clamp(1.15 - dist(e.x, e.y, this.cam.x, this.cam.y) / 900, 0, 1) : 1;
@@ -1484,7 +1528,21 @@ export class PlayScene extends Phaser.Scene {
       case 'drop': snd.play('drop', near, pan); if (e.p !== this.you) say(`${name(e.p)} set the lantern down`); break;
       case 'drift': snd.play('drift', near, pan); say('Nobody caught it. The lantern drifts back, dimmer'); this.sparkFx.explode(12, e.x, e.y); break;
       case 'feed': snd.play('feed', near, pan); this.sparkFx.explode(26, e.x, e.y - 24); this.paintFx.explode(8, e.x, e.y - 20); break;
-      case 'refuse': if (e.p === this.you) snd.play('refuse'); break;
+      case 'refuse': if (e.p === this.you) { snd.play('nope'); this.meter.shake(); say(this.whyNot()); } break;
+      case 'sweet':
+        this.paintFx.explode(12, e.x, e.y - 20);
+        this.ring(e.x, e.y - 20, 70, 0xfff3c4);
+        if (e.p === this.you) {
+          this.meter.sweet();
+          snd.play('sweet');
+        } else snd.play('sweet', near * 0.6, pan);
+        say(`${e.p === this.you ? 'Perfect release' : `Perfect release by ${name(e.p)}`}! ${CLEAN[e.what]}`);
+        break;
+      case 'need':
+        snd.play('ask', 1, pan);
+        squash(e.p, 0.8);
+        if (e.p !== this.you) say(`${name(e.p)} ${NEED_TEXT[e.need].told}`);
+        break;
       case 'flask': snd.play('flask', near, pan); squash(e.p, 0.35); break;
       case 'plank': snd.play('plank', near, pan); squash(e.p, 0.4); if (e.n) this.paintFx.explode(10, e.x, e.y); break;
       case 'memory': snd.play('memory', 1); this.paintFx.explode(26, e.x, e.y - 10); say(`${name(e.p)} found a memory`); break;
@@ -1541,6 +1599,21 @@ export class PlayScene extends Phaser.Scene {
   private splash(x: number, y: number): void {
     for (let i = 0; i < 3; i++) this.time.delayedCall(i * 90, () => this.ring(x, y, 40 + i * 26, 0xeafffb));
     this.paintFx.explode(10, x, y);
+  }
+  /** Why the last press did nothing. */
+  private whyNot(): string {
+    const g = this.view;
+    const me = this.me();
+    const holding = g.lantern.holder === me.id;
+    if (this.lastPress & BTN.THROW) return 'Stand by the lantern, a torch or a fire to light a candle';
+    if (this.lastPress & BTN.ABILITY) {
+      if (holding) return g.flashCd > 0 ? 'The flash needs a moment' : 'Not enough fuel for a flash';
+      if (me.role === 'weaver') return 'Nobody is close enough for a thread';
+      if (me.role === 'ember') return me.flasks ? 'The lantern is too far, or already full' : 'You have no flask to throw';
+      return 'Not yet';
+    }
+    if (g.level.obstacles[currentObstacle(g)]?.kind === 'relay' && g.lantern.mode === 'ground') return 'You cannot lift it from the stones. Step off first';
+    return 'The lantern is already full';
   }
   private kindNow(): string {
     return this.view.level.obstacles[currentObstacle(this.view)]?.kind ?? '';

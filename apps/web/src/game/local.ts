@@ -1,4 +1,4 @@
-import { Bot, castPlan, castVote, createGame, createTutorial, step, type Cmd, type Emote, type GameEvent, type GameState, type PingKind, type HunterSeat, type Region, type Seat } from '@lantern/shared';
+import { Bot, askHelp, castPlan, castVote, createGame, createTutorial, step, type Cmd, type Difficulty, type Emote, type GameEvent, type GameState, type PingKind, type HunterSeat, type Region, type Seat } from '@lantern/shared';
 import type { Source } from './room';
 
 /** Runs the same rules inside this tab, with echoes (bots) as companions. Used by practice and the tutorial. */
@@ -15,9 +15,9 @@ export class LocalSource implements Source {
   private gate: ((cmd: Cmd) => Cmd) | null = null;
   private bots: Bot[];
 
-  constructor(kind: 'practice' | 'tutorial', region: Region, seed: number, seats: Seat[], hunter: HunterSeat | null = null) {
+  constructor(kind: 'practice' | 'tutorial', region: Region, seed: number, seats: Seat[], hunter: HunterSeat | null = null, difficulty: Difficulty = 'normal') {
     if (hunter) this.you = hunter.id;
-    this.view = kind === 'tutorial' ? createTutorial(seats) : createGame(region, seed, seats, undefined, hunter);
+    this.view = kind === 'tutorial' ? createTutorial(seats) : createGame(region, seed, seats, undefined, hunter, difficulty);
     this.bots = seats.filter((s) => s.bot).map((s) => new Bot(s.id));
   }
   pause(on: boolean): void {
@@ -57,6 +57,12 @@ export class LocalSource implements Source {
     this.events.push({ k: 'ping', p: this.you, kind, x, y });
     // Echoes listen: the one he follows turns round.
     if (kind === 'behind') this.warned = this.view.tick + 26;
+  }
+  need(): void {
+    askHelp(this.view, this.you);
+  }
+  lag(): number {
+    return 0.02;
   }
   vote(option: number): void {
     castVote(this.view, this.you, option);

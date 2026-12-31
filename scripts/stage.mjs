@@ -11,7 +11,7 @@ p.on('pageerror', (e) => console.log('PAGEERROR', region, e.stack?.slice(0, 600)
 p.on('console', (m) => m.type() === 'error' && console.log(region, m.text().slice(0, 240)));
 const tag = `${region.split(' ')[1].toLowerCase()}${phone ? '-phone' : ''}`;
 const shot = (n) => p.screenshot({ path: `${out}/${tag}-${n}.png` });
-await p.goto('http://127.0.0.1:3100/practice?seed=97');
+await p.goto(`${process.env.E2E_BASE ?? 'http://127.0.0.1:3100'}/practice?seed=97`);
 await p.waitForTimeout(900);
 await p.getByRole('button', { name: region }).click();
 const evil = list.includes('evil');

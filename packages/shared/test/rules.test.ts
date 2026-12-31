@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BTN, Bot, OMENS, castVote, createGame, unseenBy, T, createTutorial, currentObstacle, hunter, omenOf, tileAt, FADE_SECONDS, FUEL_MAX, HOLDER_IDLE_SECONDS, REGIONS, ROLES, TILE, ambientRadius, dist, isLit, lightRadius, playerSpeed, reviveGame, generateLevel, serializeGame, step, summarize, type ObstacleKind, type Role,
+  BTN, Bot, OMENS, castVote, createGame, unseenBy, T, createTutorial, currentObstacle, hunter, omenOf, tileAt, FADE_SECONDS, FUEL_MAX, HOLDER_IDLE_SECONDS, REGIONS, ROLES, TILE, ambientRadius, dist, isLit, lightRadius, playerSpeed, reviveGame, generateLevel, levelFor, serializeGame, step, summarize, type ObstacleKind, type Role,
 } from '../src/index';
 import { ROAD, game, give, night, put, run } from './helpers';
 
@@ -683,7 +683,7 @@ describe('saved games', () => {
     const a = night([...ROLES], 'library');
     a.nextShadow = 1;
     run(a, 12, (id) => ({ mx: Math.cos(id), my: Math.sin(id) }));
-    const b = reviveGame(serializeGame(a), generateLevel);
+    const b = reviveGame(serializeGame(a), levelFor);
     for (const g of [a, b]) for (let i = 0; i < 200; i++) step(g, (p) => ({ seq: i, mx: Math.sin(i / 9 + p.id), my: 0.3, aim: 0, btn: 0 }));
     expect(serializeGame(b)).toBe(serializeGame(a));
   });

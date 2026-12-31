@@ -6,7 +6,7 @@ const c = await b.newContext({ viewport: { width: +w, height: +h }, deviceScaleF
 const p = await c.newPage();
 const seen = new Set(); p.on('console', (m) => { const s = m.text().slice(0, 260); if (['error', 'warning'].includes(m.type()) && !seen.has(s) && seen.size < 6) { seen.add(s); console.log(m.type(), s); } });
 p.on('pageerror', (e) => console.log('PAGEERROR', e.stack?.slice(0, 600)));
-await p.goto(`http://127.0.0.1:3100/practice?seed=${seed}`);
+await p.goto(`${process.env.E2E_BASE ?? 'http://127.0.0.1:3100'}/practice?seed=${seed}`);
 await p.waitForTimeout(1200);
 const names = { forest: 'Ink Forest', library: 'Drowned Library', mountain: 'Glass Mountain' };
 await p.getByRole('button', { name: names[region] }).click();

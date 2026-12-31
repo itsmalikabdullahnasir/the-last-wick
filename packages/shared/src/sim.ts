@@ -1,12 +1,13 @@
 import {
-  ABILITY_COOLDOWN, CAMP_RADIUS, CANDLE_RADIUS, PIECE_SPEED, SIGN_SECONDS, TRIES, WARD_SECONDS, WARD_WALL, BEAM_AMBIENT, BEAM_BURN, BEAM_HALF_ANGLE, BEAM_LENGTH, BTN, DT, EMBER_THROW_RANGE, FADE_SECONDS, FLASK_FUEL,
+  ABILITY_COOLDOWN, CAMP_RADIUS, CANDLE_RADIUS, PIECE_SPEED, SIGN_SECONDS, EASE, HOLD, WARD_SECONDS, WARD_WALL, BEAM_AMBIENT, BEAM_BURN, BEAM_HALF_ANGLE, BEAM_LENGTH, BTN, DT, EMBER_THROW_RANGE, FADE_SECONDS, FLASK_FUEL,
   FUEL_MAX, FUEL_SECONDS, HOLDER_IDLE_SECONDS, HOLDER_SPEED, LAMP_RADIUS, MOTH_FADE_SECONDS, PICKUP_RANGE, PLAYER_SPEED, REACH,
   RECOVER_SECONDS, REVEAL_RADIUS, REVEAL_SECONDS, REVIVE_SECONDS, SHIELD_SECONDS, THREAD_BREAK, THREAD_RANGE, THREAD_SECONDS, THROW_RANGE,
-  THROW_CONE, THROW_NEAR, THROW_SPEED, TILE, WARD_RADIUS, FIRST_BURN, FIRST_CALM_SECONDS, FIRST_FADE, FREE_PRESS, FREE_SECONDS, TRAP_REACH, WARMTH_MAX, WARMTH_SECONDS, CHAIN_REACH, DASH_HOLDER, DASH_SECONDS, DASH_SPEED, FLASH_COOLDOWN, FLASH_COST, FLASH_RADIUS, PAINT_SECONDS, STRIKE_REACH, VOTE_SECONDS, WISP_COOLDOWN, WISP_HAUNT, WISP_SPEED, angleDiff, clamp, dist, echoesFor, flaskCapacity, lightRadius, rngNext, tideAt, tuningFor, gustAt,
-  type Region, type Role,
+  THROW_CONE, THROW_NEAR, THROW_SPEED, TILE, WARD_RADIUS, FIRST_BURN, FIRST_CALM_SECONDS, FIRST_FADE, FREE_PRESS, TRAP_REACH, WARMTH_MAX, WARMTH_SECONDS, CHAIN_REACH, DASH_HOLDER, DASH_SECONDS, DASH_SPEED, FLASH_COOLDOWN, FLASH_COST, FLASH_RADIUS, PAINT_SECONDS, STRIKE_REACH, VOTE_SECONDS, WISP_COOLDOWN, WISP_HAUNT, WISP_SPEED, angleDiff, clamp, dist, echoesFor, flaskCapacity, lightRadius, rngNext, tideAt, tuningFor, gustAt,
+  type Difficulty, type Region, type Role,
 } from './constants';
 import { BOONS, boonIndex } from './boons';
-import { T, generateLevel, isArea, tutorialLevel, type Level, type Pt } from './level';
+import { atAny, beaconNeeds, beaconReady, freeSpeed, inSweet, letGo, ropeSpeed, stagSeconds, stepNeeds, together } from './hold';
+import { T, isArea, levelFor, tutorialLevel, type Level, type Pt } from './level';
 import { slide, stepBody, tileAt, tileBlocked, type MoveEnv } from './movement';
 import {
   beginEscape, boardRaft, darkTorch, escapeFront, fireLit, fireOnThread, fresh, handleNear, lampless, lanternGlow, lightCandle, lightTorch, pieceLocked, siteAt, stepCamp, stepCandles, stepEscape, stepGate, stepPlan, stepSites,
@@ -20,17 +21,18 @@ import { safeHome, stepFrog, stepHunt, watches, wait } from './tallow';
 export interface Seat { id: number; name: string; role: Role; skin: string; hat?: string; bot?: boolean }
 export interface HunterSeat { id: number; name: string; bot?: boolean }
 
-export function createGame(region: Region, seed: number, seats: Seat[], level?: Level, hunter?: HunterSeat | null): GameState {
-  const lv = level ?? generateLevel(region, seed, seats.length);
+export function createGame(region: Region, seed: number, seats: Seat[], level?: Level, hunter?: HunterSeat | null, difficulty: Difficulty = 'nightmare'): GameState {
+  const lv = level ?? levelFor(region, seed, seats.length, difficulty);
+  const ease = EASE[difficulty];
   const players: PlayerState[] = seats.map((s, i) => ({
     id: s.id, name: s.name, role: s.role, skin: s.skin, hat: s.hat ?? 'none',
     x: lv.start.x + Math.cos((i / seats.length) * 6.28) * 60, y: lv.start.y + Math.sin((i / seats.length) * 6.28) * 60,
     vx: 0, vy: 0, aim: 0, fade: 0, wisp: false, hx: 0, hy: 0, revive: 0, shield: 0, dash: 0, thread: -1, threadT: 0, cd: 0,
-    flasks: s.role === 'ember' ? 1 : 0, plank: false, grab: false, lit: true, held: 0, free: 0, actAt: -9, acting: false, connected: true, bot: !!s.bot, idle: 0, seq: 0, lastBtn: 0,
-    candle: 0, site: -1, ride: 0, slip: 0, sx: lv.start.x, sy: lv.start.y, stats: freshStats(),
+    flasks: s.role === 'ember' ? 1 : 0, plank: false, grab: false, lit: true, held: 0, free: 0, actAt: -9, offAt: -9, acting: false, connected: true, bot: !!s.bot, idle: 0, seq: 0, lastBtn: 0,
+    candle: 0, site: -1, ride: 0, slip: 0, sx: lv.start.x, sy: lv.start.y, need: 'friend', needT: 0, stats: freshStats(),
   }));
   return {
-    region, seed, level: lv, t: 0, tick: 0, phase: 'play', loss: '', players,
+    region, seed, difficulty, level: lv, t: 0, tick: 0, phase: 'play', loss: '', players,
     lantern: { x: lv.start.x, y: lv.start.y, fuel: FUEL_MAX, holder: -1, mode: 'ground', beam: false, aim: 0, tx: 0, ty: 0, to: -1, fromX: 0, fromY: 0, by: -1, hit: [] },
     shadows: [],
     obstacles: lv.obstacles.map((o) => ({
@@ -39,14 +41,14 @@ export function createGame(region: Region, seed: number, seats: Seat[], level?: 
     pickups: lv.pickups.map((p, i) => ({ i, kind: p.kind, x: p.x, y: p.y, taken: false, hidden: p.hidden, seen: 0 })),
     boss: { mode: 'sleep', x: lv.arena.x + 60, y: lv.arena.y, a: Math.PI, round: 0, p: 0, daze: 0, tm: 0, on: [false, false], ma: [0.4, -0.4], fed: [false, false] },
     traps: lv.traps.map((t) => ({ x: t.x, y: t.y, cool: 0, seen: 0 })), warmth: 0, flame: 'gold', boons: [], vote: null, flashCd: 0, bowls: lv.rooms.map((q) => q.flame), paint: [],
-    plan: null, sites: lv.sites.map(fresh), doors: Array.from({ length: lv.doors }, () => false), torches: lv.torches.map(() => 0), camped: -1, tries: lv.camps.length ? TRIES : 0, wards: [], fires: [], sign: 0,
+    plan: null, sites: lv.sites.map(fresh), doors: Array.from({ length: lv.doors }, () => false), torches: lv.torches.map(() => 0), camped: -1, tries: lv.camps.length ? ease.tries : 0, wards: [], fires: [], sign: 0,
     surprise: 'none', surpriseT: 0, surprised: false, areaAt: 0, escape: -1, luckUsed: false, frogDone: false, blinked: false,
     hunter: hunter ? { id: hunter.id, name: hunter.name, x: lv.start.x + 900, y: lv.start.y, vx: 0, vy: 0, aim: Math.PI, seq: 0, lastBtn: 0, connected: true, bot: !!hunter.bot, grabCd: 0, shadeCd: 4, blinkCd: 4, hide: 6, caught: 0, nerve: 0, loose: 0 } : null,
-    warmT: 0, perfectAt: 0, hunts: 0, nextHunt: lv.tutorial ? 1e9 : 55 * lv.omen.hunt + ((seed * 37) % 22),
+    warmT: 0, perfectAt: 0, hunts: 0, nextHunt: lv.tutorial ? 1e9 : 55 * lv.omen.hunt * ease.hunt + ((seed * 37) % 22),
     beacon: 0, memories: 0, rng: (seed * 7 + 13) | 0, nextShadow: lv.tutorial ? 1e9 : 22, nextId: 1, events: [], rev: 1,
   };
 }
-export const createTutorial = (seats: Seat[]) => createGame('forest', 7, seats, tutorialLevel());
+export const createTutorial = (seats: Seat[]) => createGame('forest', 7, seats, tutorialLevel(), null, 'normal');
 
 const rand = (g: GameState): number => {
   const [v, s] = rngNext(g.rng);
@@ -135,6 +137,7 @@ export function step(g: GameState, input: Inputs): void {
   const echo = echoesFor(roles);
   echo.flaskBonus += omen.flask;
   const tune = tuningFor(g.players.length);
+  const ease = EASE[g.difficulty];
   const env = moveEnv(g);
   const l = g.lantern;
   /** While a campfire vote is open the night holds its breath. */
@@ -164,6 +167,7 @@ export function step(g: GameState, input: Inputs): void {
     else p.idle += DT;
     p.aim = cmd.aim;
     const pressed = cmd.btn & ~p.lastBtn;
+    if (p.lastBtn & ~cmd.btn & BTN.ACT) p.offAt = g.t;
     p.lastBtn = cmd.btn;
     if (pressed & BTN.ACT) {
       p.actAt = g.t;
@@ -197,9 +201,10 @@ export function step(g: GameState, input: Inputs): void {
     }
   }
   moveHeavy(g, input, env);
-  stepLantern(g, tune.burn * omen.burn * (1 - 0.03 * g.warmth) * (opening(g) ? FIRST_BURN : 1) * (hasBoon(g, 'thrift') ? 0.8 : 1) * (g.flame === 'red' ? 1.15 : g.flame === 'gold' ? 0.94 : 1) * (g.surprise === 'storm' ? 1.45 : 1) * (calm || g.escape >= 0 || l.mode === 'taken' ? 0 : 1));
+  stepLantern(g, tune.burn * ease.burn * omen.burn * (1 - 0.03 * g.warmth) * (opening(g) ? FIRST_BURN : 1) * (hasBoon(g, 'thrift') ? 0.8 : 1) * (g.flame === 'red' ? 1.15 : g.flame === 'gold' ? 0.94 : 1) * (g.surprise === 'storm' ? 1.45 : 1) * (calm || g.escape >= 0 || l.mode === 'taken' ? 0 : 1));
   collect(g);
   dab(g);
+  stepNeeds(g);
   g.sign = Math.max(0, g.sign - DT);
   if (!calm) stepCamp(g);
   if (calm) {
@@ -219,8 +224,8 @@ export function step(g: GameState, input: Inputs): void {
     return;
   }
   if (g.level.sites.length) stepSites(g);
-  stepObstacles(g, echo.crankBoost);
-  stepShadows(g, tune.shadowCap, tune.spawnEvery * omen.spawn, echo.fearBonus);
+  stepObstacles(g);
+  stepShadows(g, Math.max(1, Math.round(tune.shadowCap * ease.cap)), tune.spawnEvery * ease.every * omen.spawn, echo.fearBonus);
   stepHunt(g, input);
   stepWards(g);
   if (g.level.sites.length) stepSurprise(g);
@@ -778,7 +783,7 @@ function stepLight(g: GameState): void {
       continue;
     }
     if (p.lit) p.fade = Math.max(0, p.fade - (DT / RECOVER_SECONDS) * (g.flame === 'green' ? 2 : 1));
-    else p.fade += DT / ((p.role === 'moth' ? MOTH_FADE_SECONDS : FADE_SECONDS) * (opening(g) ? FIRST_FADE : 1));
+    else p.fade += DT / ((p.role === 'moth' ? MOTH_FADE_SECONDS : FADE_SECONDS) * (opening(g) ? FIRST_FADE : 1) * EASE[g.difficulty].fade);
     if (p.fade >= 1) {
       if (g.level.tutorial) {
         p.fade = 0.97;
@@ -868,10 +873,6 @@ function moveHeavy(g: GameState, input: Inputs, env: MoveEnv): void {
   });
 }
 
-function occupant(g: GameView, s: Pt, range: number, act: boolean): PlayerState | null {
-  for (const p of g.players) if (awake(p) && dist(p.x, p.y, s.x, s.y) < range && (!act || p.acting)) return p;
-  return null;
-}
 /** Counts stations filled by *different* keepers. */
 function fill(g: GameView, st: Pt[], range: number, act: boolean): boolean[] {
   const used = new Set<number>();
@@ -890,7 +891,7 @@ export function turnToward(a: number, target: number, max: number): number {
   return a + clamp(angleDiff(target, a), -max, max);
 }
 
-function stepObstacles(g: GameState, crank: number): void {
+function stepObstacles(g: GameState): void {
   const cur = currentObstacle(g);
   const def = g.level.obstacles[cur];
   if (!def || (isArea(def.kind) && g.obstacles[cur].planks < def.planks)) return;
@@ -907,13 +908,20 @@ function stepObstacles(g: GameState, crank: number): void {
   switch (def.kind) {
     case 'plates': {
       o.on = fill(g, def.stations, 46, false);
-      o.progress = clamp(o.progress + (o.on.every(Boolean) ? DT / (g.players.length === 2 ? 3 : 5) : -DT / 4), 0, 1);
+      o.progress = clamp(o.progress + (o.on.every(Boolean) ? DT / (g.players.length === 2 ? 3 : 5) : -DT / 8), 0, 1);
       break;
     }
     case 'bridge': {
       o.on = fill(g, def.stations, 58, true);
-      const weaver = def.stations.some((s) => occupant(g, s, 58, true)?.role === 'weaver');
-      o.progress = clamp(o.progress + (o.on.every(Boolean) ? (DT / 7) * (weaver ? 2.2 : crank) : -DT / 6), 0, 1);
+      const hauling = g.players.filter((p) => awake(p) && p.acting && atAny(p, def.stations, 58)).length;
+      const eased = inSweet(o.progress) ? g.players.find((p) => awake(p) && letGo(g, p) && atAny(p, def.stations, 58)) : undefined;
+      o.progress = clamp(o.progress + (o.on.every(Boolean) ? DT * ropeSpeed(g, def) * together(hauling, 2) : -DT / 16), 0, 1);
+      if (eased) {
+        // Set down gently: nothing in the dark hears it.
+        o.progress = 1;
+        g.nextShadow = Math.max(g.nextShadow, g.t) + 16;
+        g.events.push({ k: 'sweet', what: 'rope', p: eased.id, x: eased.x, y: eased.y });
+      }
       break;
     }
     case 'relay': {
@@ -929,12 +937,13 @@ function stepObstacles(g: GameState, crank: number): void {
     }
     case 'mirrors': {
       const m = def.stations[0];
-      const p = g.players.find((q) => awake(q) && q.acting && g.lantern.holder !== q.id && dist(q.x, q.y, m.x, m.y) < REACH + 10);
+      const hands = g.players.filter((q) => awake(q) && q.acting && g.lantern.holder !== q.id && dist(q.x, q.y, m.x, m.y) < REACH + 10);
+      const p = hands[0];
       o.on = [!!p];
       if (p) o.ma = turnToward(o.ma, p.aim, 1.9 * DT);
       o.fed = !!p && inBeam(g, m.x, m.y, 26);
       const aligned = Math.abs(angleDiff(o.ma, def.sealAngle)) < 0.17;
-      o.progress = clamp(o.progress + (o.fed && aligned ? DT / 4 : -DT / 5), 0, 1);
+      o.progress = clamp(o.progress + (o.fed && aligned ? (DT / HOLD.mirror) * together(hands.length) : -DT / 12), 0, 1);
       if (p) g.rev++;
       break;
     }
@@ -974,7 +983,7 @@ function stepObstacles(g: GameState, crank: number): void {
       const last = links.length ? g.players.find((p) => p.id === links[links.length - 1])! : null;
       const whole = !!last && links.some((id) => { const p = g.players.find((q) => q.id === id)!; return dist(p.x, p.y, def.seals[0].x, def.seals[0].y) < CHAIN_REACH; });
       o.fed = whole;
-      o.progress = clamp(o.progress + (whole ? DT / 3.5 : -DT / 3), 0, 1);
+      o.progress = clamp(o.progress + (whole ? DT / 3.5 : -DT / 9), 0, 1);
       break;
     }
     case 'chimes': {
@@ -1159,9 +1168,13 @@ function stepHeld(g: GameState): void {
     }
     p.fade += DT * 0.03;
     const helpers = g.players.filter((q) => q.id !== p.id && awake(q) && !q.held && q.acting && dist(q.x, q.y, p.x, p.y) < REACH + 8);
-    const by2 = by?.kind === 'tallow' ? 0.8 : 1;
-    p.free += (DT / FREE_SECONDS) * helpers.length * (hasBoon(g, 'strong') ? 2 : 1) * by2;
-    if ((p.held < 0 || by?.kind === 'tallow') && (dist(p.x, p.y, g.lantern.x, g.lantern.y) < ambientRadius(g) || inBeam(g, p.x, p.y, 14))) p.free += (DT / FREE_SECONDS) * (by ? 0.3 : 1);
+    const eased = p.free < 1 && inSweet(p.free) ? g.players.find((q) => q !== p && awake(q) && !q.held && letGo(g, q) && dist(q.x, q.y, p.x, p.y) < REACH + 8) : undefined;
+    p.free += DT * freeSpeed(g, helpers.length, hasBoon(g, 'strong'), by?.kind === 'tallow');
+    if (eased) {
+      p.free = 1;
+      helpers.push(eased);
+    }
+    if ((p.held < 0 || by?.kind === 'tallow') && (dist(p.x, p.y, g.lantern.x, g.lantern.y) < ambientRadius(g) || inBeam(g, p.x, p.y, 14))) p.free += (DT / HOLD.free) * (by ? 0.3 : 1);
     if (p.free < 1) continue;
     helpers.forEach((q) => q.stats.freed++);
     p.held = 0;
@@ -1172,6 +1185,13 @@ function stepHeld(g: GameState): void {
       by.mode = 'flee';
       by.tm = 3;
       by.cool = 9;
+    }
+    if (eased) {
+      // A clean pull: they come out running, and whatever had them is stunned for longer.
+      p.shield = 3;
+      p.dash = Math.max(p.dash, 2);
+      if (by) Object.assign(by, { mode: 'stun', tm: 3.2, cool: Math.max(by.cool, 14) });
+      g.events.push({ k: 'sweet', what: 'free', p: eased.id, x: p.x, y: p.y });
     }
     g.events.push({ k: 'freed', p: p.id, x: p.x, y: p.y, n: helpers.length });
   }
@@ -1244,7 +1264,7 @@ function stepSnuffer(g: GameState, s: ShadowState, dl: number, away: number, r: 
     if (dl < 34) {
       const h = g.players.find((p) => p.id === l.holder);
       if (!h || h.shield <= 0) {
-        l.fuel = Math.max(0.5, l.fuel - 8);
+        l.fuel = Math.max(0.5, l.fuel - 8 * EASE[g.difficulty].sting);
         g.events.push({ k: 'snuff', x: l.x, y: l.y });
       }
       s.mode = 'flee';
@@ -1305,14 +1325,14 @@ function stepBoss(g: GameState): void {
   }
   b.tm -= DT;
   const l = g.lantern;
-  const rage = 1 + b.round * 0.16;
+  const rage = (1 + b.round * 0.16) * EASE[g.difficulty].pace;
 
   if (b.mode === 'dazed') {
     b.daze -= DT;
     if (lv.boss === 'stag') {
       // Hands on the hide: keepers other than the holder pull the ink loose.
       const hands = alive.filter((p) => p.id !== l.holder && p.acting && dist(p.x, p.y, b.x, b.y) < 96).length;
-      b.p += (hands * DT) / (g.players.length >= 4 ? 10 : g.players.length === 3 ? 8 : 5);
+      b.p += (hands * DT) / stagSeconds(g);
     } else if (inBeam(g, b.x, b.y, 30)) b.p += DT / 3.2;
     if (b.p >= 1) wound(g, b);
     else if (b.daze <= 0) {
@@ -1385,12 +1405,15 @@ function stepBoss(g: GameState): void {
     // Submerged: it only rises when both bells ring together.
     prowl(g, b, 150 * rage);
     b.on = fill(g, lv.bossStations, 60, true);
-    b.p = clamp(b.p + (b.on.every(Boolean) ? DT / 3 : -DT / 3), 0, 1);
-    if (b.p >= 1) {
+    const ringing = alive.filter((p) => p.acting && atAny(p, lv.bossStations, 60)).length;
+    const eased = inSweet(b.p) ? alive.find((p) => letGo(g, p) && atAny(p, lv.bossStations, 60)) : undefined;
+    b.p = clamp(b.p + (b.on.every(Boolean) ? (DT / HOLD.bell) * together(ringing, 2) : -DT / 8), 0, 1);
+    if (eased) g.events.push({ k: 'sweet', what: 'bell', p: eased.id, x: eased.x, y: eased.y });
+    if (b.p >= 1 || eased) {
       const c = Math.atan2(b.y - ar.y, b.x - ar.x);
       b.x = ar.x + Math.cos(c) * 150;
       b.y = ar.y + Math.sin(c) * 150;
-      return daze(g, b, 9);
+      return daze(g, b, eased ? 12.5 : 9);
     }
     strike(g, b, alive, 0.5);
   } else {
@@ -1444,9 +1467,9 @@ function strike(g: GameState, b: BossState, alive: PlayerState[], power = 1): vo
     p.vx = Math.cos(a) * 420;
     p.vy = Math.sin(a) * 420;
     p.shield = 1.1;
-    p.fade = Math.min(0.95, p.fade + 0.3 * power);
+    p.fade = Math.min(0.95, p.fade + 0.3 * power * EASE[g.difficulty].sting);
     if (g.lantern.holder === p.id) {
-      g.lantern.fuel = Math.max(0.5, g.lantern.fuel - 8 * power);
+      g.lantern.fuel = Math.max(0.5, g.lantern.fuel - 8 * power * EASE[g.difficulty].sting);
       g.events.push({ k: 'snuff', x: p.x, y: p.y });
       if (power >= 1) dropLantern(g);
     }
@@ -1454,13 +1477,12 @@ function strike(g: GameState, b: BossState, alive: PlayerState[], power = 1): vo
 }
 
 function stepBeacon(g: GameState): void {
-  const ready = g.level.tutorial ? currentObstacle(g) >= g.obstacles.length : g.boss.mode === 'gone';
-  if (!ready) return;
+  if (!beaconReady(g)) return;
   const bc = g.level.beacon;
   const near = g.players.filter((p) => awake(p) && p.acting && dist(p.x, p.y, bc.x, bc.y) < 135);
-  const need = Math.min(2, g.players.filter((p) => p.connected).length);
+  const need = beaconNeeds(g);
   const lampHere = dist(g.lantern.x, g.lantern.y, bc.x, bc.y) < 150;
-  g.beacon = clamp(g.beacon + (lampHere && near.length >= need ? DT / 2.6 : -DT / 4), 0, 1);
+  g.beacon = clamp(g.beacon + (lampHere && near.length >= need ? (DT / HOLD.beacon) * together(near.length, need) : -DT / 9), 0, 1);
   if (g.beacon < 1) return;
   if (g.level.escape) beginEscape(g);
   else finish(g, '');
@@ -1468,7 +1490,7 @@ function stepBeacon(g: GameState): void {
 
 /* ---------- results ---------- */
 
-export interface RunResult { won: boolean; region: Region; seconds: number; memories: number; fuel: number; solved: number; score: number; stars: number; total: number; pieces: number; goals: number; tries: number; seed: number }
+export interface RunResult { won: boolean; region: Region; seconds: number; memories: number; fuel: number; solved: number; score: number; stars: number; total: number; pieces: number; places: number; difficulty: Difficulty; goals: number; tries: number; seed: number }
 export function summarize(g: GameView & { region: Region }): RunResult {
   const won = g.phase === 'won';
   const solved = g.obstacles.filter((o) => o.solved).length;
@@ -1477,10 +1499,10 @@ export function summarize(g: GameView & { region: Region }): RunResult {
   const total = g.obstacles.length;
   const pieces = g.sites.filter((s) => s.done).length;
   const goals = goalsMet(g);
-  const tries = g.level.camps.length ? TRIES - g.tries : 0;
+  const tries = g.level.camps.length ? EASE[g.difficulty].tries - g.tries : 0;
   const score = Math.round(
     solved * 300 + pieces * 150 + goals * GOAL_BONUS - tries * 350 + g.boss.round * 400 + g.memories * 250 + revives * 60 + (won ? 2500 + Math.max(0, 1200 - seconds) * 2 + g.lantern.fuel * 8 : 0),
   );
   const stars = won ? 1 + (g.memories >= 3 ? 1 : 0) + (seconds < 1020 ? 1 : 0) : 0;
-  return { won, region: g.region, seconds, memories: g.memories, fuel: Math.round(g.lantern.fuel), solved, score: Math.max(0, Math.round(score * g.level.omen.score)), stars, total, pieces, goals, tries, seed: g.level.seed };
+  return { won, region: g.region, seconds, memories: g.memories, fuel: Math.round(g.lantern.fuel), solved, score: Math.max(0, Math.round(score * g.level.omen.score * EASE[g.difficulty].score)), stars, total, pieces, places: g.sites.length, difficulty: g.difficulty, goals, tries, seed: g.level.seed };
 }

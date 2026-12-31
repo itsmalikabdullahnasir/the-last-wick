@@ -85,6 +85,24 @@ describe('lobby', () => {
     a.send({ t: 'region', region: 'mountain' });
     await b.wait('lobby', (m) => m.lobby.region === 'mountain');
   });
+  it('lets only the host say how hard the night is, and everybody starts the same one', async () => {
+    const code = await create();
+    const a = await join(code, 'a');
+    const b = await join(code, 'b');
+    expect((await a.wait('welcome')).lobby.difficulty).toBe('normal');
+    b.send({ t: 'difficulty', difficulty: 'story' });
+    a.send({ t: 'difficulty', difficulty: 'nightmare' });
+    await b.wait('lobby', (m) => m.lobby.difficulty === 'nightmare');
+    expect(a.inbox.some((m) => m.t === 'lobby' && m.lobby.difficulty === 'story')).toBe(false);
+    for (const p of [a, b]) p.send({ t: 'ready', ready: true });
+    expect((await a.wait('start')).difficulty).toBe('nightmare');
+    expect((await b.wait('start')).difficulty).toBe('nightmare');
+    // Coming back in the middle of it tells the same.
+    b.ws.close();
+    await a.wait('s', (m) => (m.d.p[1][7] & 32) === 0);
+    const again = await join(code, 'b', { rk: b.rk });
+    expect((await again.wait('start')).difficulty).toBe('nightmare');
+  });
   it('tells two keepers with one name apart', async () => {
     const code = await create();
     await join(code, 'a', { name: 'Dew' });
@@ -164,6 +182,13 @@ describe('a run', () => {
     const s = await a.wait('s', (m) => m.d.p[0][15] >= 18);
     expect(s.d.p[0][1]).toBeGreaterThan(x0 + 40);
   });
+  it('carries a call for help to the others', async () => {
+    const { a, b } = await started();
+    await b.wait('s');
+    a.send({ t: 'need' });
+    const s = await b.wait('s', (m) => !!m.d.p[0][22]);
+    expect(s.d.p[1][22]).toBeFalsy();
+  });
   it('keeps a seat for someone who drops, and hands it back', async () => {
     const { code, a, b } = await started();
     await b.wait('s');
@@ -208,7 +233,7 @@ describe('a run', () => {
   });
   it('closes the door on floods', async () => {
     const { a } = await started();
-    for (let i = 0; i < 400; i++) a.send({ t: 'emote', e: 'cheer' });
+    for (let i = 0; i < 1500; i++) a.send({ t: 'emote', e: 'cheer' });
     await a.wait('err', (m) => m.code === 'rate');
   });
 });
